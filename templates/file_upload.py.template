@@ -10,6 +10,7 @@ import requests
 from discord.ext import commands
 
 from bot.config import BotConfig
+from bot.response_handler import ResponseHandler
 from bot.validators import ValidationError
 
 
@@ -21,6 +22,7 @@ class {class_name}(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = BotConfig()
+        self.response_handler = ResponseHandler()
 
     @commands.command(name="{command_name}")
     async def {command_name}(self, ctx, {param_list}):
@@ -79,24 +81,42 @@ class {class_name}(commands.Cog):
 
             # Send to n8n webhook
             webhook_url = self.config.get_n8n_webhook_url("{webhook_endpoint}").rstrip('/')
-            response = requests.post(
-                webhook_url,
-                json=payload,
-                timeout=self.config.WEBHOOK_TIMEOUT
-            )
-
-            if response.status_code >= 400:
-                await ctx.send("❌ Failed to process your file. Please try again later.")
+            
+            # Use the configured HTTP method ({http_method})
+            if "{http_method}" == "GET":
+                response = requests.get(
+                    webhook_url,
+                    params=payload,
+                    timeout=self.config.WEBHOOK_TIMEOUT
+                )
             else:
-                # Success message (n8n will send the actual response)
-                pass
+                # POST, PUT, DELETE, PATCH use JSON body
+                response = requests.request(
+                    "{http_method}",
+                    webhook_url,
+                    json=payload,
+                    timeout=self.config.WEBHOOK_TIMEOUT
+                )
+
+            response.raise_for_status()
+            
+            # Parse and handle response
+            parsed_response = self.response_handler.parse_json_response(response.text)
+            await self.response_handler.handle_response(ctx, parsed_response, "{command_name}")
 
         except requests.exceptions.Timeout:
-            await ctx.send("⏰ File upload timed out. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "timeout", command_name="{command_name}")
         except requests.exceptions.ConnectionError:
-            await ctx.send("🔌 Unable to connect to the service. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "connection", command_name="{command_name}")
+        except requests.exceptions.HTTPError as e:
+            if e.response.status_code >= 500:
+                await self.response_handler.send_error_response(ctx, "server_error", command_name="{command_name}")
+            elif e.response.status_code == 404:
+                await self.response_handler.send_error_response(ctx, "not_found", command_name="{command_name}")
+            else:
+                await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
         except Exception as e:
-            await ctx.send("❌ An unexpected error occurred while processing your file.")
+            await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
 
     @commands.command(name="{command_name}_url")
     async def {command_name}_url(self, ctx, file_url: str{param_list_extra}):
@@ -147,18 +167,25 @@ class {class_name}(commands.Cog):
                 timeout=self.config.WEBHOOK_TIMEOUT
             )
 
-            if response.status_code >= 400:
-                await ctx.send("❌ Failed to process your file. Please try again later.")
-            else:
-                # Success message (n8n will send the actual response)
-                pass
+            response.raise_for_status()
+            
+            # Parse and handle response
+            parsed_response = self.response_handler.parse_json_response(response.text)
+            await self.response_handler.handle_response(ctx, parsed_response, "{command_name}")
 
         except requests.exceptions.Timeout:
-            await ctx.send("⏰ File processing timed out. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "timeout", command_name="{command_name}")
         except requests.exceptions.ConnectionError:
-            await ctx.send("🔌 Unable to connect to the service. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "connection", command_name="{command_name}")
+        except requests.exceptions.HTTPError as e:
+            if e.response.status_code >= 500:
+                await self.response_handler.send_error_response(ctx, "server_error", command_name="{command_name}")
+            elif e.response.status_code == 404:
+                await self.response_handler.send_error_response(ctx, "not_found", command_name="{command_name}")
+            else:
+                await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
         except Exception as e:
-            await ctx.send("❌ An unexpected error occurred while processing your file.")
+            await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
 
 
 async def setup(bot):

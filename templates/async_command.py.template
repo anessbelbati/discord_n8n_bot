@@ -11,6 +11,7 @@ import asyncio
 from discord.ext import commands
 
 from bot.config import BotConfig
+from bot.response_handler import ResponseHandler
 from bot.validators import ValidationError
 
 
@@ -22,6 +23,8 @@ class {class_name}(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = BotConfig()
+        self.response_handler = ResponseHandler()
+        self.response_handler = ResponseHandler()
 
     @commands.command(name="{command_name}")
     async def {command_name}(self, ctx, {param_list}):
@@ -66,9 +69,7 @@ class {class_name}(commands.Cog):
                 timeout=self.config.WEBHOOK_TIMEOUT
             )
 
-            if response.status_code >= 400:
-                await processing_msg.edit(content="❌ Failed to process your request. Please try again later.")
-                return
+            response.raise_for_status()
 
             # For async commands, we expect n8n to respond immediately with a job ID
             response_data = response.json() if response.content else {{}}
@@ -83,17 +84,28 @@ class {class_name}(commands.Cog):
                 # Start monitoring the job status
                 asyncio.create_task(self._monitor_job(ctx, job_id))
             else:
-                await processing_msg.edit(
-                    content="✅ Process started successfully! "
-                           "You'll receive the results when complete."
-                )
+                # Parse and handle immediate response
+                parsed_response = self.response_handler.parse_json_response(response.text)
+                await processing_msg.delete()
+                await self.response_handler.handle_response(ctx, parsed_response, "{command_name}")
 
         except requests.exceptions.Timeout:
-            await processing_msg.edit(content="⏰ Request timed out. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "timeout", command_name="{command_name}")
+            await processing_msg.delete()
         except requests.exceptions.ConnectionError:
-            await processing_msg.edit(content="🔌 Unable to connect to the service. Please try again later.")
+            await self.response_handler.send_error_response(ctx, "connection", command_name="{command_name}")
+            await processing_msg.delete()
+        except requests.exceptions.HTTPError as e:
+            await processing_msg.delete()
+            if e.response.status_code >= 500:
+                await self.response_handler.send_error_response(ctx, "server_error", command_name="{command_name}")
+            elif e.response.status_code == 404:
+                await self.response_handler.send_error_response(ctx, "not_found", command_name="{command_name}")
+            else:
+                await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
         except Exception as e:
-            await processing_msg.edit(content="❌ An unexpected error occurred.")
+            await self.response_handler.send_error_response(ctx, "unknown", str(e), "{command_name}")
+            await processing_msg.delete()
 
     async def _monitor_job(self, ctx, job_id: str):
         """
@@ -117,17 +129,14 @@ class {class_name}(commands.Cog):
                     status = status_data.get("status", "unknown")
 
                     if status == "completed":
-                        await ctx.send(
-                            f"✅ **Job Completed!**\n\n"
-                            f"Job ID: `{{job_id}}`\n"
-                            f"{{status_data.get('result', 'No result details available.')}}"
-                        )
+                        # Parse and handle response using response handler
+                        result = status_data.get('result', {{}})
+                        await self.response_handler.handle_response(ctx, result, "{command_name}")
                         return
                     elif status == "failed":
-                        await ctx.send(
-                            f"❌ **Job Failed**\n\n"
-                            f"Job ID: `{{job_id}}`\n"
-                            f"Error: {{status_data.get('error', 'Unknown error')}}"
+                        error_msg = status_data.get('error', 'Unknown error')
+                        await self.response_handler.send_error_response(
+                            ctx, "unknown", error_msg, "{command_name}"
                         )
                         return
 
