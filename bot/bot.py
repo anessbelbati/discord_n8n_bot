@@ -49,6 +49,11 @@ class DiscordN8nBot(commands.Bot):
         """Set up the bot before connecting to Discord."""
         self.logger.info("Setting up Discord n8n Bot...")
 
+        # Set up permission hooks
+        from permission_hooks import setup_permission_hooks
+        await setup_permission_hooks(self)
+        self.logger.info("✅ Permission system initialized")
+
         # Load cogs
         await self.load_cogs()
 
