@@ -1,0 +1,36 @@
+# Discord n8n Bot - Test Docker Image
+# Includes all testing dependencies
+
+FROM python:3.11-slim
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    gcc \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy requirements
+COPY requirements.txt requirements-dev.txt ./
+
+# Install Python dependencies (including test dependencies)
+RUN pip install --no-cache-dir -r requirements-dev.txt
+
+# Create necessary directories
+RUN mkdir -p logs backups data exports tests test-results htmlcov
+
+# Copy application files
+COPY . .
+
+# Default command (run tests)
+CMD ["pytest", "tests/", "-v", "--tb=short", "--cov=bot", "--cov=cogs", "--cov-report=html", "--cov-report=term"]

@@ -1,0 +1,79 @@
+# Discord n8n Bot - Development Docker Compose Configuration
+# Development environment with hot reloading and debugging
+
+version: '3.8'
+
+services:
+  # Discord Bot Service (Development)
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: discord-n8n-bot-dev
+    restart: "no"
+    env_file:
+      - .env.dev
+    volumes:
+      # Mount source code for hot reloading
+      - ./bot:/app/bot
+      - ./cogs:/app/cogs
+      - ./templates:/app/templates
+      # Persistent storage
+      - ./logs:/app/logs
+      - ./backups:/app/backups
+      - ./data:/app/data
+      - ./exports:/app/exports
+    networks:
+      - bot-network
+    ports:
+      - "5678:5678"  # Debug port if using debugger
+    environment:
+      - DEV_MODE=true
+      - LOG_LEVEL=DEBUG
+      - ALLOW_LOCAL_WEBHOOKS=true
+    command: python -m bot.bot  # Use module import for better reloading
+
+  # Optional: n8n for local development
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: discord-n8n-dev
+    restart: "no"
+    ports:
+      - "5679:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=admin
+      - N8N_BASIC_AUTH_PASSWORD=password
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - bot-network
+    profiles:
+      - n8n
+
+  # Optional: PostgreSQL for n8n
+  postgres:
+    image: postgres:13
+    container_name: discord-n8n-postgres-dev
+    restart: "no"
+    environment:
+      - POSTGRES_USER=n8n
+      - POSTGRES_PASSWORD=n8n
+      - POSTGRES_DB=n8n
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - bot-network
+    profiles:
+      - n8n
+
+networks:
+  bot-network:
+    driver: bridge
+
+volumes:
+  n8n_data:
+    driver: local
+  postgres_data:
+    driver: local

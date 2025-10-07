@@ -1,0 +1,389 @@
+{
+  "workflows": {
+    "weather": {
+      "name": "Weather Information",
+      "description": "Get current weather information for a location",
+      "webhook_endpoint": "webhook/weather",
+      "nodes": [
+        {
+          "id": "1",
+          "name": "Discord Trigger",
+          "type": "n8n-nodes-base.discordTrigger",
+          "typeVersion": 1,
+          "position": [240, 300],
+          "webhookId": "weather",
+          "webhookUrl": "{{ $webhookUrl }}",
+          "responseMode": "onReceived",
+          "options": {}
+        },
+        {
+          "id": "2",
+          "name": "HTTP Request - Weather API",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.1,
+          "position": [460, 300],
+          "url": "https://api.openweathermap.org/data/2.5/weather",
+          "method": "GET",
+          "sendQuery": true,
+          "queryParameters": {
+            "parameters": [
+              {
+                "name": "q",
+                "value": "={{ $json.location || 'London' }}"
+              },
+              {
+                "name": "appid",
+                "value": "={{ $credentials.weatherApi.apiKey }}"
+              },
+              {
+                "name": "units",
+                "value": "metric"
+              }
+            ]
+          },
+          "options": {}
+        },
+        {
+          "id": "3",
+          "name": "Code - Format Response",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [680, 300],
+          "mode": "runOnceForAllItems",
+          "code": "// Format weather response for Discord\nconst weather = $input.all()[0].json;\n\nconst temp = weather.main.temp;\nconst description = weather.weather[0].description;\nconst humidity = weather.main.humidity;\nconst location = weather.name;\n\nconst response = `🌤️ **Weather in ${location}**\\n\\n🌡️ Temperature: ${temp}°C\\n☁️ Conditions: ${description}\\n💧 Humidity: ${humidity}%\\n\\n*Data from OpenWeatherMap*`;\n\nreturn [{\n  json: {\n    channelId: $('Discord Trigger').item.json.channel_id,\n    content: response\n  }\n}];"
+        },
+        {
+          "id": "4",
+          "name": "Discord Bot - Send Response",
+          "type": "n8n-nodes-base.discord",
+          "typeVersion": 1,
+          "position": [900, 300],
+          "resource": "message",
+          "operation": "post",
+          "channelId": "={{ $json.channelId }}",
+          "text": "={{ $json.content }}",
+          "options": {}
+        }
+      ],
+      "connections": {
+        "Discord Trigger": {
+          "main": [
+            [
+              {
+                "node": "HTTP Request - Weather API",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "HTTP Request - Weather API": {
+          "main": [
+            [
+              {
+                "node": "Code - Format Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Code - Format Response": {
+          "main": [
+            [
+              {
+                "node": "Discord Bot - Send Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "file_converter": {
+      "name": "File Converter",
+      "description": "Convert uploaded files between different formats",
+      "webhook_endpoint": "webhook/convert",
+      "nodes": [
+        {
+          "id": "1",
+          "name": "Discord Trigger",
+          "type": "n8n-nodes-base.discordTrigger",
+          "typeVersion": 1,
+          "position": [240, 300],
+          "webhookId": "convert",
+          "webhookUrl": "{{ $webhookUrl }}",
+          "responseMode": "onReceived",
+          "options": {}
+        },
+        {
+          "id": "2",
+          "name": "Code - Process File",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [460, 300],
+          "mode": "runOnceForAllItems",
+          "code": "// Process uploaded file\nconst discordData = $input.all()[0].json;\nconst file = discordData.file;\n\nif (!file || !file.data) {\n  throw new Error('No file data received');\n}\n\n// Convert hex data back to binary\nconst fileData = Buffer.from(file.data, 'hex');\nconst filename = file.filename;\nconst outputFormat = discordData.output_format || 'pdf';\n\nreturn [{\n  json: {\n    channelId: discordData.channel_id,\n    filename: filename,\n    outputFormat: outputFormat,\n    fileData: fileData.toString('base64'),\n    user: discordData.user\n  }\n}];"
+        },
+        {
+          "id": "3",
+          "name": "File Converter Service",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.1,
+          "position": [680, 300],
+          "url": "https://api.example.com/convert",
+          "method": "POST",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "name": "Authorization",
+                "value": "Bearer {{ $credentials.converterApi.apiKey }}"
+              }
+            ]
+          },
+          "sendBody": true,
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "file",
+                "value": "={{ $json.fileData }}"
+              },
+              {
+                "name": "filename",
+                "value": "={{ $json.filename }}"
+              },
+              {
+                "name": "output_format",
+                "value": "={{ $json.outputFormat }}"
+              }
+            ]
+          },
+          "options": {}
+        },
+        {
+          "id": "4",
+          "name": "Code - Handle Response",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [900, 300],
+          "mode": "runOnceForAllItems",
+          "code": "// Handle conversion response\nconst response = $input.all()[0].json;\nconst originalData = $('Code - Process File').item.json;\n\nif (response.success && response.download_url) {\n  const responseMessage = `✅ **File Converted Successfully**\\n\\n📁 Original: ${originalData.filename}\\n🔄 Format: ${originalData.outputFormat.toUpperCase()}\\n⬇️ Download: ${response.download_url}\\n\\n*Conversion completed for ${originalData.user}*`;\n  \n  return [{\n    json: {\n      channelId: originalData.channelId,\n      content: responseMessage\n    }\n  }];\n} else {\n  const errorMessage = `❌ **File Conversion Failed**\\n\\n📁 File: ${originalData.filename}\\n❌ Error: ${response.error || 'Unknown error'}\\n\\n*Please try again or contact support*`;\n  \n  return [{\n    json: {\n      channelId: originalData.channelId,\n      content: errorMessage\n    }\n  }];\n}"
+        },
+        {
+          "id": "5",
+          "name": "Discord Bot - Send Response",
+          "type": "n8n-nodes-base.discord",
+          "typeVersion": 1,
+          "position": [1120, 300],
+          "resource": "message",
+          "operation": "post",
+          "channelId": "={{ $json.channelId }}",
+          "text": "={{ $json.content }}",
+          "options": {}
+        }
+      ],
+      "connections": {
+        "Discord Trigger": {
+          "main": [
+            [
+              {
+                "node": "Code - Process File",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Code - Process File": {
+          "main": [
+            [
+              {
+                "node": "File Converter Service",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "File Converter Service": {
+          "main": [
+            [
+              {
+                "node": "Code - Handle Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Code - Handle Response": {
+          "main": [
+            [
+              {
+                "node": "Discord Bot - Send Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "report_generator": {
+      "name": "Report Generator",
+      "description": "Generate reports from database queries",
+      "webhook_endpoint": "webhook/report",
+      "nodes": [
+        {
+          "id": "1",
+          "name": "Discord Trigger",
+          "type": "n8n-nodes-base.discordTrigger",
+          "typeVersion": 1,
+          "position": [240, 300],
+          "webhookId": "report",
+          "webhookUrl": "{{ $webhookUrl }}",
+          "responseMode": "onReceived",
+          "options": {}
+        },
+        {
+          "id": "2",
+          "name": "Code - Build Query",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [460, 300],
+          "mode": "runOnceForAllItems",
+          "code": "// Build SQL query based on report type\nconst discordData = $input.all()[0].json;\nconst reportType = discordData.report_type || 'sales';\nconst dateRange = discordData.date_range || '2024-01';\n\nlet query = '';\nlet reportTitle = '';\n\nswitch (reportType.toLowerCase()) {\n  case 'sales':\n    query = `\n      SELECT \n        DATE(created_at) as date,\n        COUNT(*) as orders,\n        SUM(total_amount) as revenue\n      FROM orders \n      WHERE DATE_FORMAT(created_at, '%Y-%m') = '${dateRange}'\n      GROUP BY DATE(created_at)\n      ORDER BY date DESC\n    `;\n    reportTitle = `Sales Report - ${dateRange}`;\n    break;\n    \n  case 'users':\n    query = `\n      SELECT \n        DATE(created_at) as date,\n        COUNT(*) as new_users,\n        COUNT(DISTINCT email) as unique_users\n      FROM users \n      WHERE DATE_FORMAT(created_at, '%Y-%m') = '${dateRange}'\n      GROUP BY DATE(created_at)\n      ORDER BY date DESC\n    `;\n    reportTitle = `User Registration Report - ${dateRange}`;\n    break;\n    \n  default:\n    throw new Error(`Unknown report type: ${reportType}`);\n}\n\nreturn [{\n  json: {\n    channelId: discordData.channel_id,\n    reportTitle: reportTitle,\n    reportType: reportType,\n    dateRange: dateRange,\n    query: query,\n    user: discordData.user\n  }\n}];"
+        },
+        {
+          "id": "3",
+          "name": "MySQL - Query Database",
+          "type": "n8n-nodes-base.mysql",
+          "typeVersion": 2.1,
+          "position": [680, 300],
+          "operation": "executeQuery",
+          "sqlQuery": "={{ $json.query }}",
+          "options": {}
+        },
+        {
+          "id": "4",
+          "name": "Code - Generate Report",
+          "type": "n8n-nodes-base.code",
+          "typeVersion": 2,
+          "position": [900, 300],
+          "mode": "runOnceForAllItems",
+          "code": "// Generate report from database results\nconst queryData = $('MySQL - Query Database').item.json;\nconst reportConfig = $('Code - Build Query').item.json;\n\nif (!queryData || queryData.length === 0) {\n  const noDataMessage = `📊 **${reportConfig.reportTitle}**\\n\\n❌ No data found for the specified period.\\n\\n*Report requested by ${reportConfig.user}*`;\n  \n  return [{\n    json: {\n      channelId: reportConfig.channelId,\n      content: noDataMessage\n    }\n  }];\n}\n\n// Format report data\nlet reportContent = `📊 **${reportConfig.reportTitle}**\\n\\n`;\n\nif (reportConfig.reportType === 'sales') {\n  let totalRevenue = 0;\n  let totalOrders = 0;\n  \n  reportContent += '| Date | Orders | Revenue |\\n';\n  reportContent += '|------|--------|---------|\\n';\n  \n  queryData.forEach(row => {\n    reportContent += `| ${row.date} | ${row.orders} | $${row.revenue.toFixed(2)} |\\n`;\n    totalRevenue += parseFloat(row.revenue);\n    totalOrders += parseInt(row.orders);\n  });\n  \n  reportContent += `\\n**Summary:**\\n`;\n  reportContent += `📈 Total Orders: ${totalOrders}\\n`;\n  reportContent += `💰 Total Revenue: $${totalRevenue.toFixed(2)}\\n`;\n} else if (reportConfig.reportType === 'users') {\n  let totalUsers = 0;\n  \n  reportContent += '| Date | New Users | Unique Users |\\n';\n  reportContent += '|------|-----------|--------------|\\n';\n  \n  queryData.forEach(row => {\n    reportContent += `| ${row.date} | ${row.new_users} | ${row.unique_users} |\\n`;\n    totalUsers += parseInt(row.new_users);\n  });\n  \n  reportContent += `\\n**Summary:**\\n`;\n  reportContent += `👥 Total New Users: ${totalUsers}\\n`;\n}\n\nreportContent += `\\n*Report generated for ${reportConfig.user}*`;\n\nreturn [{\n  json: {\n    channelId: reportConfig.channelId,\n    content: reportContent\n  }\n}];"
+        },
+        {
+          "id": "5",
+          "name": "Discord Bot - Send Response",
+          "type": "n8n-nodes-base.discord",
+          "typeVersion": 1,
+          "position": [1120, 300],
+          "resource": "message",
+          "operation": "post",
+          "channelId": "={{ $json.channelId }}",
+          "text": "={{ $json.content }}",
+          "options": {}
+        }
+      ],
+      "connections": {
+        "Discord Trigger": {
+          "main": [
+            [
+              {
+                "node": "Code - Build Query",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Code - Build Query": {
+          "main": [
+            [
+              {
+                "node": "MySQL - Query Database",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "MySQL - Query Database": {
+          "main": [
+            [
+              {
+                "node": "Code - Generate Report",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        },
+        "Code - Generate Report": {
+          "main": [
+            [
+              {
+                "node": "Discord Bot - Send Response",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "credentials": {
+    "weatherApi": {
+      "name": "Weather API",
+      "type": "httpHeaderAuth",
+      "data": {
+        "name": "X-API-Key",
+        "value": "your_openweathermap_api_key"
+      }
+    },
+    "converterApi": {
+      "name": "Converter API",
+      "type": "httpHeaderAuth",
+      "data": {
+        "name": "Authorization",
+        "value": "Bearer your_converter_api_key"
+      }
+    },
+    "mysql": {
+      "name": "MySQL Database",
+      "type": "mysql",
+      "data": {
+        "host": "localhost",
+        "port": 3306,
+        "database": "your_database",
+        "user": "your_username",
+        "password": "your_password"
+      }
+    }
+  },
+  "setup_instructions": {
+    "weather": {
+      "webhook_setup": "1. In n8n, create a Discord Trigger node\\n2. Set Webhook ID to 'weather'\\n3. Enable 'Response Mode' -> 'onReceived'\\n4. Add HTTP Request node for OpenWeatherMap API\\n5. Add Code node to format response\\n6. Add Discord Bot node to send response\\n7. Test with !weather New York",
+      "api_keys": "- Get OpenWeatherMap API key from https://openweathermap.org/api\\n- Add credentials to n8n",
+      "bot_command": "!addcommand weather https://your-n8n-instance.com/webhook/weather location"
+    },
+    "file_converter": {
+      "webhook_setup": "1. Create Discord Trigger for file uploads\\n2. Add Code node to process file data\\n3. Add HTTP Request node for conversion service\\n4. Add Discord Bot node for response\\n5. Set up file conversion API service",
+      "api_keys": "- Sign up for file conversion API service\\n- Add API credentials to n8n",
+      "bot_command": "!addfilecommand convert https://your-n8n-instance.com/webhook/convert output_format"
+    },
+    "report_generator": {
+      "webhook_setup": "1. Create Discord Trigger for reports\\n2. Add Code node to build SQL queries\\n3. Add MySQL node for database queries\\n4. Add Code node to format report\\n5. Add Discord Bot node for response",
+      "api_keys": "- Set up MySQL database credentials\\n- Ensure proper database permissions",
+      "bot_command": "!addcommand report https://your-n8n-instance.com/webhook/report report_type date_range"
+    }
+  }
+}

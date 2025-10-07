@@ -1,0 +1,87 @@
+# Discord n8n Bot - Test Docker Compose Configuration
+# Isolated testing environment with mock services
+
+version: '3.8'
+
+services:
+  # Bot Test Service
+  bot-test:
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    container_name: discord-bot-test
+    environment:
+      - BOT_TOKEN=test_token_for_testing_only
+      - N8N_BASE_URL=http://mock-n8n:5678
+      - COMMAND_PREFIX=!
+      - LOG_LEVEL=DEBUG
+      - ALLOW_LOCAL_WEBHOOKS=true
+      - WEBHOOK_TIMEOUT=5
+      - MAX_COMMANDS_PER_USER=10
+      - PYTHONPATH=/app
+    volumes:
+      - ./tests:/app/tests
+      - ./bot:/app/bot
+      - ./cogs:/app/cogs
+      - ./test-results:/app/test-results
+      - ./htmlcov:/app/htmlcov
+    networks:
+      - test-network
+    command: >
+      sh -c "
+        echo 'Installing test dependencies...' &&
+        pip install -r requirements-dev.txt &&
+        echo 'Running tests...' &&
+        pytest tests/ -v --tb=short --cov=bot --cov=cogs --cov-report=html --cov-report=term &&
+        echo 'Tests complete!'
+      "
+    depends_on:
+      - mock-n8n
+
+  # Mock n8n Service
+  mock-n8n:
+    image: python:3.11-slim
+    container_name: mock-n8n-server
+    working_dir: /app
+    environment:
+      - FLASK_APP=mock_server.py
+      - FLASK_ENV=development
+    volumes:
+      - ./tests/mock_services:/app
+    networks:
+      - test-network
+    command: >
+      sh -c "
+        pip install flask &&
+        python mock_server.py
+      "
+    ports:
+      - "5678:5678"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5678/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Optional: Test database for integration tests
+  test-db:
+    image: postgres:15-alpine
+    container_name: discord-bot-test-db
+    environment:
+      - POSTGRES_DB=discord_bot_test
+      - POSTGRES_USER=test_user
+      - POSTGRES_PASSWORD=test_password
+    networks:
+      - test-network
+    ports:
+      - "5433:5432"
+    profiles:
+      - with-db
+
+networks:
+  test-network:
+    driver: bridge
+
+volumes:
+  test-results:
+  htmlcov:
