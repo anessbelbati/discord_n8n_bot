@@ -79,6 +79,7 @@ class HelpText:
     ADD_COMMAND_DESC = "Create a new custom command"
     REMOVE_COMMAND_DESC = "Remove a custom command"
     ADD_FILE_COMMAND_DESC = "Create a file upload command"
+    ADD_ASYNC_COMMAND_DESC = "Create an async command for long-running tasks"
     
     # Admin Command Descriptions
     RELOAD_DESC = "Reload command cogs"
@@ -92,9 +93,13 @@ class HelpText:
 Create a command with parameters:
 `!addcommand invoice https://n8n.example.com/webhook/invoice POST invoice_id`
 
+Create an async command for long tasks:
+`!addasynccommand report https://n8n.example.com/webhook/report POST report_type`
+
 Use a custom command:
 `!weather New York`
-`!invoice INV-12345`"""
+`!invoice INV-12345`
+`!report monthly` (returns job ID for status check)"""
     
     # Getting Started Guide
     GETTING_STARTED = """1. **Set up n8n**: Create workflows with webhook triggers
@@ -185,7 +190,8 @@ def get_basic_commands_help() -> str:
 def get_admin_commands_help() -> str:
     """Get formatted admin commands help text."""
     return f"""`!{CommandNames.ADD_COMMAND} <name> <webhook> [method] [params]` - Create new command
-`!{CommandNames.ADD_FILE_COMMAND} <name> <webhook> [params]` - Create file command
+`!{CommandNames.ADD_FILE_COMMAND} <name> <webhook> [method] [params]` - Create file command
+`!addasynccommand <name> <webhook> [method] [params]` - Create async command
 `!{CommandNames.LIST_COMMANDS}` - List all custom commands
 `!{CommandNames.REMOVE_COMMAND} <name>` - Remove a command
 `!{CommandNames.RELOAD} [cog]` - Reload commands

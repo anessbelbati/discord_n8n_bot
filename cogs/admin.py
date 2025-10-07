@@ -207,12 +207,12 @@ class AdminCommands(commands.Cog):
         """
         Create a new custom command that accepts file uploads.
 
-        Usage: !addfilecommand <name> <webhook_url> [params...]
+        Usage: !addfilecommand <name> <webhook_url> [HTTP_METHOD] [params...]
 
         Args:
             command_name: Name for the new command
             webhook_url: n8n webhook URL or endpoint
-            *args: Optional parameter names
+            *args: HTTP method (optional) and parameter names
         """
         self._check_admin(ctx)
 
@@ -226,8 +226,16 @@ class AdminCommands(commands.Cog):
                 self.config.ALLOW_LOCAL_WEBHOOKS
             )
 
-            # Validate parameters
-            validated_params = self.validator.validate_parameters(list(args))
+            # Parse HTTP method and parameters
+            http_method = "POST"  # Default
+            params_start = 0
+            
+            if args and args[0].upper() in ["GET", "POST", "PUT", "DELETE", "PATCH"]:
+                http_method = args[0].upper()
+                params_start = 1
+            
+            # Validate parameters (skip first arg if it was HTTP method)
+            validated_params = self.validator.validate_parameters(list(args[params_start:]))
 
             # Check if command already exists
             if validated_name in self.custom_commands:
@@ -240,7 +248,8 @@ class AdminCommands(commands.Cog):
                 validated_url,
                 validated_params,
                 "file_upload",
-                ctx.author.name
+                ctx.author.name,
+                http_method
             )
 
             # Register command
@@ -250,6 +259,7 @@ class AdminCommands(commands.Cog):
                 "webhook_endpoint": self._parse_webhook_url(validated_url),
                 "parameters": validated_params,
                 "template_type": "file_upload",
+                "http_method": http_method,
                 "created_by": ctx.author.id,
                 "created_by_name": ctx.author.name,
                 "created_at": datetime.now(timezone.utc).isoformat(),
@@ -273,13 +283,14 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "CREATE_FILE_COMMAND",
-                f"Command: {validated_name}, URL: {validated_url}, Params: {validated_params}"
+                f"Command: {validated_name}, URL: {validated_url}, Method: {http_method}, Params: {validated_params}"
             )
 
             await ctx.send(
                 f"✅ **File Command Created Successfully!**\n\n"
                 f"**Name:** `{validated_name}`\n"
                 f"**Webhook:** `{validated_url}`\n"
+                f"**HTTP Method:** `{http_method}`\n"
                 f"**Parameters:** {', '.join(validated_params) or 'None'}\n"
                 f"**Usage:** `!{validated_name}{' ' + ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''}` (attach file)\n"
                 f"**URL Usage:** `!{validated_name}_url <file_url>{' ' + ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''}`"
@@ -289,6 +300,110 @@ class AdminCommands(commands.Cog):
             await ctx.send(f"❌ Validation Error: {e.message}")
         except Exception as e:
             error_msg = handle_exception(e, "add_file_command")
+            await ctx.send(error_msg)
+
+    @commands.command(name="addasynccommand")
+    async def add_async_command(self, ctx, command_name: str, webhook_url: str, *args):
+        """
+        Create a new async command for long-running operations.
+
+        Usage: !addasynccommand <name> <webhook_url> [HTTP_METHOD] [params...]
+
+        Args:
+            command_name: Name for the new async command
+            webhook_url: n8n webhook URL or endpoint
+            *args: HTTP method (optional) and parameter names
+        """
+        self._check_admin(ctx)
+
+        try:
+            # Validate command name
+            validated_name = self.validator.validate_command_name(command_name)
+
+            # Validate webhook URL
+            validated_url = self.validator.validate_webhook_url(
+                webhook_url,
+                self.config.ALLOW_LOCAL_WEBHOOKS
+            )
+
+            # Check if command already exists
+            if validated_name in self.custom_commands:
+                await ctx.send(f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first.")
+                return
+
+            # Parse HTTP method and parameters
+            http_method = "POST"  # Default
+            params_start = 0
+            
+            if args and args[0].upper() in ["GET", "POST", "PUT", "DELETE", "PATCH"]:
+                http_method = args[0].upper()
+                params_start = 1
+            
+            # Validate parameters (skip first arg if it was HTTP method)
+            validated_params = self.validator.validate_parameters(list(args[params_start:]))
+
+            # Generate async command file (always use async_command template)
+            await self._generate_command_file(
+                validated_name,
+                validated_url,
+                validated_params,
+                "async_command",
+                ctx.author.name,
+                http_method
+            )
+
+            # Register command
+            self.custom_commands[validated_name] = {
+                "name": validated_name,
+                "webhook_url": validated_url,
+                "webhook_endpoint": self._parse_webhook_url(validated_url),
+                "parameters": validated_params,
+                "template_type": "async_command",
+                "http_method": http_method,
+                "created_by": ctx.author.id,
+                "created_by_name": ctx.author.name,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "enabled": True
+            }
+
+            # Save to file
+            self._save_custom_commands()
+
+            # Load the new cog
+            cog_name = f"custom_{validated_name}"
+            try:
+                await self.bot.load_extension(f"cogs.{cog_name}")
+                self.bot.logger.info(f"Loaded new async command cog: {cog_name}")
+            except Exception as e:
+                await ctx.send(f"⚠️ Command created but failed to load: {e}")
+                return
+
+            # Log admin action
+            log_admin_action(
+                ctx.author.id,
+                ctx.author.name,
+                "CREATE_ASYNC_COMMAND",
+                f"Command: {validated_name}, URL: {validated_url}, Method: {http_method}, Params: {validated_params}"
+            )
+
+            params_usage = ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''
+            status_cmd = f"{validated_name}_status"
+            
+            await ctx.send(
+                f"✅ **Async Command Created Successfully!**\n\n"
+                f"**Name:** `{validated_name}`\n"
+                f"**Webhook:** `{validated_url}`\n"
+                f"**HTTP Method:** `{http_method}`\n"
+                f"**Parameters:** {', '.join(validated_params) or 'None'}\n"
+                f"**Usage:** `!{validated_name} {params_usage}`\n"
+                f"**Status Check:** `!{status_cmd} <job_id>`\n\n"
+                f"💡 This command supports long-running operations. Users will receive a job ID to check status later."
+            )
+
+        except ValidationError as e:
+            await ctx.send(f"❌ Validation Error: {e.message}")
+        except Exception as e:
+            error_msg = handle_exception(e, "add_async_command")
             await ctx.send(error_msg)
 
     @commands.command(name=CommandNames.LIST_COMMANDS)
@@ -513,7 +628,7 @@ class AdminCommands(commands.Cog):
             param_validation_code += f'            "{param}": {param},\n'
 
         # Select template (template_type already includes the full name)
-        template_file = Path(f"templates/{template_type}.py")
+        template_file = Path(f"templates/{template_type}.py.template")
 
         # Prepare template variables based on template type
         if template_type == "single_param":
