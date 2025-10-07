@@ -134,6 +134,16 @@ attachments/
 # Node modules
 node_modules/
 
+# Internal/Development Documentation
+CLAUDE.md
+FIX_APPLIED.md
+STATUS.md
+TEST_REPORT.md
+TEST_SUMMARY.md
+DEPLOYMENT_GUIDE.md
+QUICK_START.md
+requirement.md
+
 # Miscellaneous
 *.bak
 *.orig
