@@ -23,6 +23,10 @@ class BotConfig:
         # Required configuration
         self.BOT_TOKEN = os.getenv("BOT_TOKEN")
         self.N8N_BASE_URL = os.getenv("N8N_BASE_URL")
+        self.N8N_API_KEY = os.getenv("N8N_API_KEY")
+
+        # Directory configuration
+        self.DATA_DIR = os.getenv("DATA_DIR", "data")
 
         # Optional configuration with defaults
         self.COMMAND_PREFIX = os.getenv("COMMAND_PREFIX", "!")
@@ -43,6 +47,7 @@ class BotConfig:
         # Feature flags
         self.ENABLE_FILE_UPLOADS = os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
         self.ENABLE_AUDIT_LOG = os.getenv("ENABLE_AUDIT_LOG", "true").lower() == "true"
+        self.ENABLE_ANALYTICS = os.getenv("ENABLE_ANALYTICS", "true").lower() == "true"
 
         # Backup configuration
         self.BACKUP_RETENTION_DAYS = int(os.getenv("BACKUP_RETENTION_DAYS", "30"))

@@ -328,6 +328,86 @@ def handle_exception(exc: Exception, context: str = "") -> str:
     return "An unexpected error occurred. Please try again later."
 
 
+async def hot_reload_command(bot, command_name: str) -> tuple[bool, str]:
+    """
+    Dynamically reload a command cog without bot restart.
+    
+    This allows commands to be updated or created and become immediately
+    available without restarting the entire bot.
+    
+    Args:
+        bot: Discord bot instance
+        command_name: Name of the command to reload
+    
+    Returns:
+        Tuple of (success: bool, message: str)
+    """
+    cog_path = f"cogs.{command_name}"
+    logger = logging.getLogger(__name__)
+    
+    try:
+        # Check if cog file exists
+        cog_file = Path("cogs") / f"{command_name}.py"
+        if not cog_file.exists():
+            return False, f"Command file not found: {cog_file}"
+        
+        # Unload if already loaded
+        if cog_path in bot.extensions:
+            await bot.unload_extension(cog_path)
+            logger.info(f"Unloaded extension: {cog_path}")
+        
+        # Load the cog
+        await bot.load_extension(cog_path)
+        logger.info(f"Loaded extension: {cog_path}")
+        
+        # Sync slash commands with Discord (if using application commands)
+        try:
+            await bot.tree.sync()
+            logger.info("Synced command tree with Discord")
+        except Exception as e:
+            logger.warning(f"Could not sync command tree: {e}")
+        
+        return True, f"Successfully reloaded command: {command_name}"
+        
+    except Exception as e:
+        logger.error(f"Failed to reload command {command_name}: {e}")
+        logger.error(traceback.format_exc())
+        return False, f"Failed to reload: {str(e)}"
+
+
+async def hot_reload_all_commands(bot) -> tuple[int, int, List[str]]:
+    """
+    Reload all custom command cogs without bot restart.
+    
+    Args:
+        bot: Discord bot instance
+    
+    Returns:
+        Tuple of (success_count, fail_count, failed_commands)
+    """
+    cogs_dir = Path("cogs")
+    success_count = 0
+    fail_count = 0
+    failed_commands = []
+    
+    # Skip built-in cogs
+    built_in_cogs = {"admin", "help", "examples", "analytics", "permissions", 
+                     "interactive_builder", "n8n_setup"}
+    
+    for cog_file in cogs_dir.glob("*.py"):
+        if cog_file.stem.startswith("__") or cog_file.stem in built_in_cogs:
+            continue
+        
+        success, msg = await hot_reload_command(bot, cog_file.stem)
+        if success:
+            success_count += 1
+        else:
+            fail_count += 1
+            failed_commands.append(cog_file.stem)
+    
+    return success_count, fail_count, failed_commands
+
+
 class RateLimiter:
     """Simple rate limiter for command usage."""
 

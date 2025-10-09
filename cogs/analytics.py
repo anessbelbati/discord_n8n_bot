@@ -19,7 +19,7 @@ class AnalyticsCommands(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = BotConfig()
-        self.analytics = Analytics(Path(self.config.DATA_DIR))
+        self.analytics = Analytics(Path(self.config.DATA_DIR), enabled=self.config.ENABLE_ANALYTICS)
 
     def _is_admin(self, ctx) -> bool:
         """Check if user is admin."""
@@ -39,16 +39,15 @@ class AnalyticsCommands(commands.Cog):
 
         return False
 
-    @commands.command(name="analytics")
+    # @commands.command(name="analytics", aliases=["stats"])
     async def analytics(self, ctx, *args):
         """
         Show analytics and usage statistics.
 
         Usage:
-            !analytics - Show global statistics
+            !analytics (or !stats) - Show global statistics
             !analytics <command> - Show command-specific statistics
-            !analytics top - Show top commands and users
-            !analytics user @mention - Show user statistics
+            !analytics top - Show top commands
         """
         if not self._is_admin(ctx):
             await ctx.send("❌ This command requires admin privileges.")
@@ -58,25 +57,8 @@ class AnalyticsCommands(commands.Cog):
             # Show global statistics
             await self._show_global_stats(ctx)
         elif args[0].lower() == "top":
-            # Show top commands and users
+            # Show top commands
             await self._show_top_stats(ctx)
-        elif args[0].lower() == "user":
-            # Show user statistics
-            if len(args) > 1:
-                # Try to extract user ID from mention
-                user_id = None
-                if ctx.message.mentions:
-                    user_id = ctx.message.mentions[0].id
-                else:
-                    try:
-                        user_id = int(args[1].strip('<@!>'))
-                    except:
-                        await ctx.send("❌ Invalid user mention or ID.")
-                        return
-                
-                await self._show_user_stats(ctx, user_id)
-            else:
-                await ctx.send("❌ Please mention a user: `!analytics user @username`")
         else:
             # Show command-specific statistics
             command_name = args[0]
@@ -86,7 +68,6 @@ class AnalyticsCommands(commands.Cog):
         """Show global statistics."""
         global_stats = self.analytics.get_global_stats()
         total_commands = len(self.analytics.data["commands"])
-        total_users = len(self.analytics.data["users"])
         success_rate = self.analytics.get_success_rate()
         
         # Get daily usage for last 7 days
@@ -113,9 +94,8 @@ class AnalyticsCommands(commands.Cog):
         )
 
         embed.add_field(
-            name="📝 Commands & Users",
+            name="📝 Commands",
             value=f"**Total Commands:** {total_commands}\n"
-                  f"**Total Users:** {total_users}\n"
                   f"**Most Used:** `{top_cmd[0]}` ({top_cmd[1]} calls)",
             inline=False
         )
@@ -171,17 +151,6 @@ class AnalyticsCommands(commands.Cog):
             inline=False
         )
 
-        if top_users:
-            users_text = "\n".join([
-                f"<@{user_id}>: {count} calls"
-                for user_id, count in top_users[:3]
-            ])
-            embed.add_field(
-                name="👥 Top Users",
-                value=users_text,
-                inline=False
-            )
-
         # Show error breakdown if there are errors
         if stats["error_count"] > 0 and stats.get("errors_by_type"):
             error_text = "\n".join([
@@ -201,12 +170,11 @@ class AnalyticsCommands(commands.Cog):
         await ctx.send(embed=embed)
 
     async def _show_top_stats(self, ctx):
-        """Show top commands and users."""
+        """Show top commands."""
         top_commands = self.analytics.get_top_commands(limit=10)
-        top_users = self.analytics.get_top_users(limit=10)
 
         embed = discord.Embed(
-            title=f"{BotEmoji.INFO} Top Commands & Users",
+            title=f"{BotEmoji.INFO} Top Commands",
             color=0xf39c12,
             timestamp=datetime.now(timezone.utc)
         )
@@ -221,64 +189,12 @@ class AnalyticsCommands(commands.Cog):
                 value=commands_text,
                 inline=False
             )
-
-        if top_users:
-            users_text = "\n".join([
-                f"**{i+1}.** <@{user_id}> - {count:,} calls"
-                for i, (user_id, count) in enumerate(top_users)
-            ])
-            embed.add_field(
-                name="👥 Top Users",
-                value=users_text,
-                inline=False
-            )
+        else:
+            embed.description = "No command usage data available yet."
 
         await ctx.send(embed=embed)
 
-    async def _show_user_stats(self, ctx, user_id: int):
-        """Show statistics for a specific user."""
-        stats = self.analytics.get_user_stats(user_id)
-        
-        if not stats:
-            await ctx.send(f"❌ No analytics data found for user <@{user_id}>.")
-            return
-
-        # Get top commands for this user
-        top_commands = sorted(
-            stats["commands_used"].items(),
-            key=lambda x: x[1],
-            reverse=True
-        )[:10]
-
-        embed = discord.Embed(
-            title=f"📊 User Analytics: <@{user_id}>",
-            color=0x9b59b6,
-            timestamp=datetime.now(timezone.utc)
-        )
-
-        embed.add_field(
-            name="📈 Usage Statistics",
-            value=f"**Total Calls:** {stats['total_calls']:,}\n"
-                  f"**Commands Used:** {len(stats['commands_used'])}\n"
-                  f"**First Seen:** {stats['first_seen'][:10]}\n"
-                  f"**Last Seen:** {stats['last_seen'][:10]}",
-            inline=False
-        )
-
-        if top_commands:
-            commands_text = "\n".join([
-                f"• `{cmd}`: {count} calls"
-                for cmd, count in top_commands[:10]
-            ])
-            embed.add_field(
-                name="🔧 Most Used Commands",
-                value=commands_text,
-                inline=False
-            )
-
-        await ctx.send(embed=embed)
-
-    @commands.command(name="clearanalytics")
+    # @commands.command(name="clearanalytics")
     async def clear_analytics(self, ctx, days: int = 30):
         """
         Clear old analytics data.
@@ -297,7 +213,7 @@ class AnalyticsCommands(commands.Cog):
         self.analytics.clear_old_data(days)
         await ctx.send(f"{BotEmoji.SUCCESS} Cleared analytics data older than {days} days.")
 
-    @commands.command(name="exportanalytics")
+    # @commands.command(name="exportanalytics")
     async def export_analytics(self, ctx):
         """Export analytics data to a file."""
         if not self._is_admin(ctx):
@@ -316,6 +232,84 @@ class AnalyticsCommands(commands.Cog):
             )
         except Exception as e:
             await ctx.send(f"{BotEmoji.ERROR} Failed to export analytics: {e}")
+
+    # @commands.command(name="botstats")
+    async def show_bot_stats(self, ctx):
+        """
+        Show overall bot statistics and information.
+        
+        Displays bot uptime, server count, total commands, and system info.
+        Available to all users.
+        """
+        import psutil
+        import platform
+        
+        # Calculate uptime
+        uptime = datetime.now(timezone.utc) - self.bot.start_time if hasattr(self.bot, 'start_time') else None
+        uptime_str = str(uptime).split('.')[0] if uptime else "Unknown"
+        
+        # Get bot info
+        guild_count = len(self.bot.guilds)
+        total_members = sum(guild.member_count for guild in self.bot.guilds)
+        total_commands = len([cmd for cmd in self.bot.commands if not cmd.hidden])
+        
+        # Get system info
+        cpu_percent = psutil.cpu_percent(interval=1)
+        memory = psutil.virtual_memory()
+        memory_used = memory.used / (1024 ** 3)  # Convert to GB
+        memory_total = memory.total / (1024 ** 3)
+        
+        embed = discord.Embed(
+            title="🤖 Bot Statistics",
+            description=f"**{self.bot.user.name}** - Running Discord n8n Bot v2.0",
+            color=discord.Color.blue(),
+            timestamp=datetime.now(timezone.utc)
+        )
+        
+        # Bot Info
+        embed.add_field(
+            name="📊 Bot Info",
+            value=(
+                f"**Uptime:** {uptime_str}\n"
+                f"**Servers:** {guild_count}\n"
+                f"**Total Members:** {total_members}\n"
+                f"**Commands:** {total_commands}"
+            ),
+            inline=True
+        )
+        
+        # System Info
+        embed.add_field(
+            name="💻 System Info",
+            value=(
+                f"**Platform:** {platform.system()}\n"
+                f"**Python:** {platform.python_version()}\n"
+                f"**CPU Usage:** {cpu_percent}%\n"
+                f"**Memory:** {memory_used:.1f}/{memory_total:.1f} GB ({memory.percent}%)"
+            ),
+            inline=True
+        )
+        
+        # Get command usage stats if admin
+        if self._is_admin(ctx):
+            global_stats = self.analytics.get_global_stats()
+            success_rate = self.analytics.get_success_rate()
+            
+            embed.add_field(
+                name="📈 Usage Stats (Admin Only)",
+                value=(
+                    f"**Total Commands Run:** {global_stats['total_executions']}\n"
+                    f"**Successful:** {global_stats['successful_executions']}\n"
+                    f"**Failed:** {global_stats['failed_executions']}\n"
+                    f"**Success Rate:** {success_rate:.1f}%"
+                ),
+                inline=False
+            )
+        
+        embed.set_footer(text=f"Requested by {ctx.author.display_name}")
+        embed.set_thumbnail(url=self.bot.user.avatar.url if self.bot.user.avatar else None)
+        
+        await ctx.send(embed=embed)
 
 
 async def setup(bot):

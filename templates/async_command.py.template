@@ -60,7 +60,7 @@ class {class_name}(commands.Cog):
         }}
 
         # Send to n8n webhook
-        webhook_url = self.config.get_n8n_webhook_url("{webhook_endpoint}").rstrip('/')
+        webhook_url = "{webhook_url}".rstrip('/')
         try:
             # Make the request
             response = requests.post(

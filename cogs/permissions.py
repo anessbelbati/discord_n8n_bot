@@ -18,7 +18,7 @@ class Permissions(commands.Cog):
         self.permissions_manager = PermissionsManager()
         self.logger = logging.getLogger(__name__)
 
-    @commands.command(name="setpermission")
+    # @commands.command(name="setpermission")
     @commands.has_permissions(administrator=True)
     async def set_permission(self, ctx, command_name: str, permission_type: str, *values):
         """
@@ -117,7 +117,7 @@ class Permissions(commands.Cog):
             self.logger.error(f"Error setting permission: {e}", exc_info=True)
             await ctx.send(f"❌ Failed to set permission: {str(e)}")
 
-    @commands.command(name="removepermission")
+    # @commands.command(name="removepermission")
     @commands.has_permissions(administrator=True)
     async def remove_permission(self, ctx, command_name: str, permission_type: str, *values):
         """
@@ -184,7 +184,7 @@ class Permissions(commands.Cog):
             self.logger.error(f"Error removing permission: {e}", exc_info=True)
             await ctx.send(f"❌ Failed to remove permission: {str(e)}")
 
-    @commands.command(name="clearpermissions")
+    # @commands.command(name="clearpermissions")
     @commands.has_permissions(administrator=True)
     async def clear_permissions(self, ctx, command_name: str):
         """
@@ -200,7 +200,7 @@ class Permissions(commands.Cog):
         self.permissions_manager.remove_command_permissions(command_name)
         await ctx.send(f"✅ All permissions cleared for `{command_name}`.")
 
-    @commands.command(name="showpermissions")
+    # @commands.command(name="showpermissions")
     async def show_permissions(self, ctx, command_name: str = None):
         """
         📋 Show permissions for a command or all commands.
@@ -245,7 +245,7 @@ class Permissions(commands.Cog):
             summary = self.permissions_manager.get_permissions_summary(command_name)
             await ctx.send(summary)
 
-    @commands.command(name="exportpermissions")
+    # @commands.command(name="exportpermissions")
     @commands.has_permissions(administrator=True)
     async def export_permissions(self, ctx):
         """
@@ -276,7 +276,7 @@ class Permissions(commands.Cog):
             self.logger.error(f"Error exporting permissions: {e}", exc_info=True)
             await ctx.send(f"❌ Failed to export permissions: {str(e)}")
 
-    @commands.command(name="importpermissions")
+    # @commands.command(name="importpermissions")
     @commands.has_permissions(administrator=True)
     async def import_permissions(self, ctx):
         """
@@ -315,7 +315,7 @@ class Permissions(commands.Cog):
             self.logger.error(f"Error importing permissions: {e}", exc_info=True)
             await ctx.send(f"❌ Failed to import permissions: {str(e)}")
 
-    @commands.command(name="resetpermissions")
+    # @commands.command(name="resetpermissions")
     @commands.has_permissions(administrator=True)
     async def reset_permissions(self, ctx):
         """

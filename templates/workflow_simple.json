@@ -1,0 +1,64 @@
+{
+  "name": "Discord Command Response",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "{{WEBHOOK_PATH}}",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract Discord data from webhook\nconst discordData = items[0].json;\n\nreturn {\n  user: discordData.user,\n  user_id: discordData.user_id,\n  channel_id: discordData.channel_id,\n  command: discordData.command,\n  guild_id: discordData.guild_id,\n  timestamp: discordData.timestamp,\n  \n  // Default response - customize this!\n  response: {\n    type: \"text\",\n    content: `✅ Command received from ${discordData.user}!\\n\\n🔧 **Customize this workflow** to return your own data.\\n\\n📊 **Available data:**\\n- User: ${discordData.user}\\n- Command: ${discordData.command}\\n- Channel: ${discordData.channel_id}`\n  }\n};"
+      },
+      "name": "Process Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}"
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [690, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Process Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Command": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null
+}

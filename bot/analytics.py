@@ -15,17 +15,19 @@ import logging
 class Analytics:
     """Track and analyze command usage statistics."""
 
-    def __init__(self, data_dir: Path = None):
+    def __init__(self, data_dir: Path = None, enabled: bool = True):
         """
         Initialize analytics system.
 
         Args:
             data_dir: Directory to store analytics data
+            enabled: Whether analytics tracking is enabled
         """
+        self.logger = logging.getLogger(__name__)
+        self.enabled = enabled
         self.data_dir = data_dir or Path("data")
         self.analytics_file = self.data_dir / "analytics.json"
-        self.data = self._load_analytics()
-        self.logger = logging.getLogger(__name__)
+        self.data = self._load_analytics() if enabled else self._init_analytics_structure()
 
     def _load_analytics(self) -> Dict[str, Any]:
         """Load analytics data from file."""
@@ -42,7 +44,6 @@ class Analytics:
         """Initialize empty analytics structure."""
         return {
             "commands": {},
-            "users": {},
             "global": {
                 "total_calls": 0,
                 "total_errors": 0,
@@ -53,16 +54,18 @@ class Analytics:
     def _save_analytics(self):
         """Save analytics data to file."""
         try:
+            self.logger.info(f"💾 Saving analytics to: {self.analytics_file}")
             self.data_dir.mkdir(parents=True, exist_ok=True)
             with open(self.analytics_file, 'w', encoding='utf-8') as f:
                 json.dump(self.data, f, indent=2, ensure_ascii=False)
+            self.logger.info(f"✅ Analytics saved successfully")
         except Exception as e:
-            self.logger.error(f"Failed to save analytics: {e}")
+            self.logger.error(f"Failed to save analytics: {e}", exc_info=True)
 
     def track_command(
         self,
         command_name: str,
-        user_id: int,
+        user_id: int = None,  # Kept for API compatibility but not used
         success: bool = True,
         response_time_ms: float = 0,
         error_type: Optional[str] = None
@@ -72,11 +75,16 @@ class Analytics:
 
         Args:
             command_name: Name of the command executed
-            user_id: ID of the user who executed the command
+            user_id: Deprecated - no longer tracked for privacy
             success: Whether the command succeeded
             response_time_ms: Response time in milliseconds
             error_type: Type of error if command failed
         """
+        # Skip tracking if disabled
+        if not self.enabled:
+            return
+
+        self.logger.info(f"📈 Tracking: command={command_name}, success={success}")
         now = datetime.now(timezone.utc)
         today = now.date().isoformat()
 
@@ -90,7 +98,6 @@ class Analytics:
                 "avg_response_time_ms": 0,
                 "last_called": None,
                 "first_called": now.isoformat(),
-                "top_users": {},
                 "daily_usage": {},
                 "errors_by_type": {}
             }
@@ -115,24 +122,6 @@ class Analytics:
         # Update daily usage
         cmd_data["daily_usage"][today] = cmd_data["daily_usage"].get(today, 0) + 1
 
-        # Update top users
-        user_id_str = str(user_id)
-        cmd_data["top_users"][user_id_str] = cmd_data["top_users"].get(user_id_str, 0) + 1
-
-        # Update user statistics
-        if user_id_str not in self.data["users"]:
-            self.data["users"][user_id_str] = {
-                "total_calls": 0,
-                "commands_used": {},
-                "first_seen": now.isoformat(),
-                "last_seen": now.isoformat()
-            }
-
-        user_data = self.data["users"][user_id_str]
-        user_data["total_calls"] += 1
-        user_data["last_seen"] = now.isoformat()
-        user_data["commands_used"][command_name] = user_data["commands_used"].get(command_name, 0) + 1
-
         # Update global statistics
         self.data["global"]["total_calls"] += 1
         if not success:
@@ -153,18 +142,6 @@ class Analytics:
         """
         return self.data["commands"].get(command_name)
 
-    def get_user_stats(self, user_id: int) -> Optional[Dict[str, Any]]:
-        """
-        Get statistics for a specific user.
-
-        Args:
-            user_id: User ID
-
-        Returns:
-            User statistics or None if not found
-        """
-        return self.data["users"].get(str(user_id))
-
     def get_top_commands(self, limit: int = 10) -> List[tuple]:
         """
         Get most used commands.
@@ -180,22 +157,6 @@ class Analytics:
             for name, data in self.data["commands"].items()
         ]
         return sorted(commands, key=lambda x: x[1], reverse=True)[:limit]
-
-    def get_top_users(self, limit: int = 10) -> List[tuple]:
-        """
-        Get most active users.
-
-        Args:
-            limit: Maximum number of users to return
-
-        Returns:
-            List of (user_id, call_count) tuples
-        """
-        users = [
-            (user_id, data["total_calls"])
-            for user_id, data in self.data["users"].items()
-        ]
-        return sorted(users, key=lambda x: x[1], reverse=True)[:limit]
 
     def get_global_stats(self) -> Dict[str, Any]:
         """

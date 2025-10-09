@@ -22,5 +22,8 @@ pathlib2>=2.3.7
 # Date/time handling
 python-dateutil>=2.8.2
 
+# System monitoring
+psutil>=5.9.0
+
 # Security
 cryptography>=41.0.0

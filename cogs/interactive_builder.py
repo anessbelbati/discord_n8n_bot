@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 
 from bot.modal_forms import CommandTypeSelectView
-from bot.validators import validate_command_name, validate_webhook_url
+from bot.validators import InputValidator
 from bot.utils import generate_code_from_template
 
 
@@ -20,7 +20,7 @@ class InteractiveBuilder(commands.Cog):
         self.bot = bot
         self.logger = logging.getLogger(__name__)
 
-    @commands.command(name="buildcommand")
+    # @commands.command(name="buildcommand")
     @commands.has_permissions(administrator=True)
     async def build_command(self, ctx):
         """
@@ -106,13 +106,13 @@ class InteractiveBuilder(commands.Cog):
             webhook_endpoint = data["webhook_endpoint"].strip()
 
             # Validate command name
-            is_valid, error_msg = validate_command_name(command_name)
+            is_valid, error_msg = InputValidator.validate_command_name(command_name)
             if not is_valid:
                 await ctx.send(f"❌ Invalid command name: {error_msg}")
                 return
 
             # Validate webhook URL
-            is_valid, error_msg = validate_webhook_url(webhook_endpoint)
+            is_valid, error_msg = InputValidator.validate_webhook_url(webhook_endpoint)
             if not is_valid:
                 await ctx.send(f"❌ Invalid webhook URL: {error_msg}")
                 return

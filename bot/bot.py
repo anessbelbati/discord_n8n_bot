@@ -7,6 +7,7 @@ import discord
 import os
 import sys
 from discord.ext import commands
+from discord import app_commands
 from pathlib import Path
 
 # Add the bot directory to Python path for imports
@@ -40,10 +41,34 @@ class DiscordN8nBot(commands.Bot):
 
         # Set up logging
         self.logger = setup_logging(self.config.LOG_LEVEL)
+        
+        # Create shared n8n command group for all n8n-related commands
+        self.n8n_command_group = app_commands.Group(
+            name="n8n",
+            description="n8n bot commands - workflow automation for Discord"
+        )
+        self.tree.add_command(self.n8n_command_group)
+        self.logger.info("✅ Created n8n command group")
 
         # Bot state
         self.custom_commands = {}
         self.admin_roles = set()
+        
+        # Initialize analytics
+        try:
+            print("DEBUG: About to import Analytics...")
+            from analytics import Analytics
+            print("DEBUG: Analytics imported successfully")
+            self.analytics = Analytics(Path(self.config.DATA_DIR), enabled=self.config.ENABLE_ANALYTICS)
+            print(f"DEBUG: Analytics initialized: {self.analytics.analytics_file}, enabled={self.config.ENABLE_ANALYTICS}")
+            self.logger.info(f"✅ Analytics initialized: {self.analytics.analytics_file} (enabled={self.config.ENABLE_ANALYTICS})")
+        except Exception as e:
+            print(f"DEBUG ERROR: {e}")
+            import traceback
+            traceback.print_exc()
+            self.logger.error(f"❌ Failed to initialize analytics: {e}", exc_info=True)
+            # Create a dummy analytics object to prevent crashes
+            self.analytics = None
 
     async def setup_hook(self):
         """Set up the bot before connecting to Discord."""
@@ -87,6 +112,11 @@ class DiscordN8nBot(commands.Bot):
 
     async def on_ready(self):
         """Called when the bot is ready and connected to Discord."""
+        # Set start time for uptime tracking
+        if not hasattr(self, 'start_time'):
+            from datetime import datetime, timezone
+            self.start_time = datetime.now(timezone.utc)
+        
         self.logger.info(f"✅ Bot ready: {self.user.name}")
         self.logger.info(f"🔗 Logged in as {self.user.id}")
         self.logger.info(f"📊 Connected to {len(self.guilds)} servers")
@@ -98,6 +128,21 @@ class DiscordN8nBot(commands.Bot):
                 name=BotSettings.STATUS_MESSAGE
             )
         )
+
+    async def on_command_completion(self, ctx):
+        """Called when a command completes successfully."""
+        try:
+            if not self.analytics:
+                return
+            self.logger.info(f"📊 Tracking command: {ctx.command.name if ctx.command else 'unknown'}")
+            self.analytics.track_command(
+                command_name=ctx.command.name if ctx.command else "unknown",
+                user_id=ctx.author.id,
+                success=True
+            )
+            self.logger.info(f"✅ Command tracked successfully")
+        except Exception as e:
+            self.logger.error(f"Failed to track command completion: {e}", exc_info=True)
 
     async def on_tree_error(self, interaction, error):
         """Handle application command errors."""
@@ -122,6 +167,17 @@ class DiscordN8nBot(commands.Bot):
     async def on_command_error_generic(self, ctx, error):
         """Handle traditional command errors."""
         self.logger.error(f"Command error: {error}")
+        
+        # Track failed command execution
+        try:
+            self.analytics.track_command(
+                command_name=ctx.command.name if ctx.command else "unknown",
+                user_id=ctx.author.id,
+                success=False,
+                error=str(error)
+            )
+        except Exception as e:
+            self.logger.error(f"Failed to track command error: {e}")
 
         if isinstance(error, commands.errors.CommandNotFound):
             await ctx.send("❌ Command not found. Use `!help` to see available commands.")

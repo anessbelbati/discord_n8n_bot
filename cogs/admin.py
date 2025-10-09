@@ -83,7 +83,7 @@ class AdminCommands(commands.Cog):
         else:
             return webhook_url
 
-    @commands.command(name="addcommand")
+    @commands.command(name=CommandNames.ADD_COMMAND)
     async def add_command(self, ctx, command_name: str, webhook_url: str, *args):
         """
         Create a new custom command.
@@ -171,13 +171,13 @@ class AdminCommands(commands.Cog):
             # Save to file
             self._save_custom_commands()
 
-            # Load the new cog
-            cog_name = f"custom_{validated_name}"
-            try:
-                await self.bot.load_extension(f"cogs.{cog_name}")
-                self.bot.logger.info(f"Loaded new cog: {cog_name}")
-            except Exception as e:
-                await ctx.send(f"⚠️ Command created but failed to load: {e}")
+            # Hot-reload the command (no bot restart needed!)
+            from bot.utils import hot_reload_command
+            success, reload_msg = await hot_reload_command(self.bot, f"custom_{validated_name}")
+            
+            if not success:
+                await ctx.send(f"⚠️ Command created but failed to load: {reload_msg}\n"
+                             f"Please restart the bot or contact an administrator.")
                 return
 
             # Log admin action
@@ -193,7 +193,8 @@ class AdminCommands(commands.Cog):
                 f"**Name:** `{validated_name}`\n"
                 f"**Webhook:** `{validated_url}`\n"
                 f"**Parameters:** {', '.join(validated_params) or 'None'}\n"
-                f"**Usage:** `!{validated_name}{' ' + ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''}`"
+                f"**Usage:** `!{validated_name}{' ' + ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''}`\n\n"
+                f"🚀 Command is **ready to use immediately** (no restart required)!"
             )
 
         except ValidationError as e:
@@ -202,7 +203,219 @@ class AdminCommands(commands.Cog):
             error_msg = handle_exception(e, "add_command")
             await ctx.send(error_msg)
 
-    @commands.command(name="addfilecommand")
+    @commands.command(name=CommandNames.QUICK_COMMAND)
+    async def quick_command(self, ctx, command_name: str, *params):
+        """
+        🚀 Create a command with automatic n8n workflow creation!
+        
+        This command will:
+        1. Create an n8n workflow for you automatically
+        2. Generate the webhook URL
+        3. Create the Discord command
+        4. Link everything together
+        
+        No manual n8n work required! Just customize the workflow afterwards.
+        
+        Usage: !quickcommand <name> [options] [params...]
+        
+        Options (prefix with --):
+            --method=<METHOD>     HTTP method (GET/POST/PUT/DELETE/PATCH) [default: POST]
+            --type=<TYPE>         Response type: text, embed, file [default: text]
+            --template=<NAME>     Workflow template to use [default: simple]
+        
+        Args:
+            command_name: Name for the new command
+            params: Optional parameter names (e.g., name, message, etc.)
+        
+        Examples:
+            !quickcommand hello
+            !quickcommand greet name
+            !quickcommand feedback --method=POST title message rating
+            !quickcommand search --type=embed query
+            !quickcommand report --method=GET --type=file
+        
+        Requirements:
+            - n8n must be configured (!setup_n8n first if not done)
+            - Admin permissions required
+        """
+        self._check_admin(ctx)
+        
+        # Parse options and parameters
+        http_method = "POST"  # default
+        response_type = "text"  # default
+        template_name = "simple"  # default
+        actual_params = []
+        
+        for param in params:
+            if param.startswith('--'):
+                # Parse option
+                if '=' in param:
+                    key, value = param[2:].split('=', 1)
+                    if key == 'method':
+                        http_method = value.upper()
+                        if http_method not in ["GET", "POST", "PUT", "DELETE", "PATCH"]:
+                            await ctx.send(f"❌ Invalid HTTP method: {http_method}. Use GET, POST, PUT, DELETE, or PATCH.")
+                            return
+                    elif key == 'type':
+                        response_type = value.lower()
+                        if response_type not in ["text", "embed", "file"]:
+                            await ctx.send(f"❌ Invalid response type: {response_type}. Use text, embed, or file.")
+                            return
+                    elif key == 'template':
+                        template_name = value.lower()
+                else:
+                    await ctx.send(f"❌ Invalid option format: {param}. Use --key=value format.")
+                    return
+            else:
+                # Regular parameter
+                actual_params.append(param)
+        
+        # Check if n8n is configured
+        if not hasattr(self.bot, 'n8n_client') or not self.bot.n8n_client:
+            await ctx.send(
+                "❌ **n8n Not Configured**\n\n"
+                "Please run `!setup_n8n` first to connect your n8n instance.\n"
+                "This command requires n8n API access to create workflows automatically."
+            )
+            return
+        
+        # Rate limiting check
+        if not self.rate_limiter.is_allowed(
+            ctx.author.id,
+            self.config.RATE_LIMIT_COMMAND_CREATION_PER_DAY,
+            86400
+        ):
+            await ctx.send("❌ You've reached the command creation limit for today.")
+            return
+        
+        try:
+            # Validate command name
+            validated_name = self.validator.validate_command_name(command_name)
+            
+            # Validate parameters
+            validated_params = self.validator.validate_parameters(actual_params)
+            
+            # Check if command already exists
+            if validated_name in self.custom_commands:
+                await ctx.send(f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first.")
+                return
+            
+            # Show progress
+            progress_msg = await ctx.send(
+                f"🔄 **Creating Command: {validated_name}**\n\n"
+                f"Step 1/3: Creating n8n workflow... ⏳"
+            )
+            
+            # Step 1: Create workflow in n8n
+            try:
+                workflow_id, webhook_url = await self.bot.n8n_client.create_workflow_from_template(
+                    command_name=validated_name
+                )
+            except Exception as e:
+                await progress_msg.edit(content=
+                    f"❌ **Workflow Creation Failed**\n\n"
+                    f"Error: {str(e)}\n\n"
+                    f"Please check:\n"
+                    f"- n8n is running and accessible\n"
+                    f"- API key is valid\n"
+                    f"- You have permission to create workflows"
+                )
+                return
+            
+            # Step 2: Update progress
+            await progress_msg.edit(content=
+                f"🔄 **Creating Command: {validated_name}**\n\n"
+                f"Step 1/3: Creating n8n workflow... ✅\n"
+                f"Step 2/3: Generating Discord command... ⏳"
+            )
+            
+            # Determine template type
+            if len(validated_params) == 0:
+                template_type = "simple_command"
+            elif len(validated_params) == 1:
+                template_type = "single_param"
+            else:
+                template_type = "multi_param"
+            
+            # Step 3: Generate command file
+            await self._generate_command_file(
+                validated_name,
+                webhook_url,
+                validated_params,
+                template_type,
+                ctx.author.name,
+                http_method  # Use the parsed HTTP method
+            )
+            
+            await progress_msg.edit(content=
+                f"🔄 **Creating Command: {validated_name}**\n\n"
+                f"Step 1/3: Creating n8n workflow... ✅\n"
+                f"Step 2/3: Generating Discord command... ✅\n"
+                f"Step 3/3: Activating command... ⏳"
+            )
+            
+            # Step 4: Register command
+            self.custom_commands[validated_name] = {
+                "name": validated_name,
+                "webhook_url": webhook_url,
+                "webhook_endpoint": self._parse_webhook_url(webhook_url),
+                "parameters": validated_params,
+                "template_type": template_type,
+                "created_by": ctx.author.id,
+                "created_by_name": ctx.author.name,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "enabled": True,
+                "n8n_workflow_id": workflow_id,
+                "auto_generated": True
+            }
+            
+            self._save_custom_commands()
+            
+            # Step 5: Hot-reload
+            from bot.utils import hot_reload_command
+            success, reload_msg = await hot_reload_command(self.bot, f"custom_{validated_name}")
+            
+            if not success:
+                await progress_msg.edit(content=
+                    f"⚠️ **Partially Complete**\n\n"
+                    f"Workflow created but command failed to load: {reload_msg}\n"
+                    f"Please restart the bot."
+                )
+                return
+            
+            # Log action
+            log_admin_action(
+                ctx.author.id,
+                ctx.author.name,
+                "QUICK_COMMAND",
+                f"Command: {validated_name}, Workflow ID: {workflow_id}, Params: {validated_params}"
+            )
+            
+            # Success!
+            await progress_msg.edit(content=
+                f"✅ **Command Created Successfully!**\n\n"
+                f"**Command Name:** `!{validated_name}`\n"
+                f"**Parameters:** {', '.join(validated_params) or 'None'}\n"
+                f"**HTTP Method:** {http_method}\n"
+                f"**Response Type:** {response_type}\n"
+                f"**Workflow ID:** `{workflow_id}`\n"
+                f"**Webhook URL:** `{webhook_url}`\n\n"
+                f"**Usage:** `!{validated_name}{' ' + ' '.join(f'<{p}>' for p in validated_params) if validated_params else ''}`\n\n"
+                f"🚀 **Ready to use immediately!**\n\n"
+                f"💡 **Next Steps:**\n"
+                f"1. Test the command: `!{validated_name}`\n"
+                f"2. Open workflow in n8n: `{self.bot.n8n_client.base_url}/workflow/{workflow_id}`\n"
+                f"3. Customize the 'Process Command' node to return your own data\n"
+                f"4. Add more nodes (database queries, API calls, etc.)"
+            )
+            
+        except ValidationError as e:
+            await ctx.send(f"❌ Validation Error: {e.message}")
+        except Exception as e:
+            error_msg = handle_exception(e, "quick_command")
+            await ctx.send(error_msg)
+
+    @commands.command(name=CommandNames.ADD_FILE_COMMAND)
     async def add_file_command(self, ctx, command_name: str, webhook_url: str, *args):
         """
         Create a new custom command that accepts file uploads.
@@ -302,7 +515,7 @@ class AdminCommands(commands.Cog):
             error_msg = handle_exception(e, "add_file_command")
             await ctx.send(error_msg)
 
-    @commands.command(name="addasynccommand")
+    @commands.command(name=CommandNames.ADD_ASYNC_COMMAND)
     async def add_async_command(self, ctx, command_name: str, webhook_url: str, *args):
         """
         Create a new async command for long-running operations.
@@ -441,7 +654,7 @@ class AdminCommands(commands.Cog):
 
         await ctx.send(embed=embed)
 
-    @commands.command(name="removecommand")
+    @commands.command(name=CommandNames.REMOVE_COMMAND)
     async def remove_command(self, ctx, command_name: str):
         """
         Remove a custom command.
@@ -457,10 +670,61 @@ class AdminCommands(commands.Cog):
                 await ctx.send(f"❌ Command `{validated_name}` not found.")
                 return
 
+            command_data = self.custom_commands[validated_name]
+            
+            # Check if this is an auto-generated workflow command
+            has_workflow = command_data.get('auto_generated', False) and command_data.get('n8n_workflow_id')
+            workflow_deleted = False
+            
+            if has_workflow:
+                # Ask user if they want to delete the workflow too
+                workflow_id = command_data.get('n8n_workflow_id')
+                confirm_msg = await ctx.send(
+                    f"⚠️ **Workflow Deletion Confirmation**\n\n"
+                    f"This command has an associated n8n workflow (ID: `{workflow_id}`).\n\n"
+                    f"Do you want to delete the workflow too?\n"
+                    f"React with ✅ to delete workflow, ❌ to keep it, or ⏭️ to cancel removal."
+                )
+                
+                # Add reaction options
+                await confirm_msg.add_reaction('✅')
+                await confirm_msg.add_reaction('❌')
+                await confirm_msg.add_reaction('⏭️')
+                
+                def check(reaction, user):
+                    return (
+                        user == ctx.author and 
+                        str(reaction.emoji) in ['✅', '❌', '⏭️'] and
+                        reaction.message.id == confirm_msg.id
+                    )
+                
+                try:
+                    reaction, user = await self.bot.wait_for('reaction_add', timeout=30.0, check=check)
+                    
+                    if str(reaction.emoji) == '⏭️':
+                        await ctx.send("❌ Command removal cancelled.")
+                        return
+                    elif str(reaction.emoji) == '✅':
+                        # Delete the workflow using the bot's n8n client
+                        try:
+                            if hasattr(self.bot, 'n8n_client') and self.bot.n8n_client:
+                                await self.bot.n8n_client.delete_workflow(workflow_id)
+                                workflow_deleted = True
+                                await ctx.send(f"✅ Workflow `{workflow_id}` deleted from n8n.")
+                            else:
+                                await ctx.send("⚠️ n8n not configured. Workflow not deleted.")
+                        except Exception as e:
+                            self.bot.logger.error(f"Failed to delete workflow {workflow_id}: {str(e)}", exc_info=True)
+                            await ctx.send(f"⚠️ Failed to delete workflow: {str(e)}")
+                    
+                except asyncio.TimeoutError:
+                    await ctx.send("⏱️ Confirmation timeout. Keeping workflow, removing command only.")
+
             # Create backup before removal
             backup_data = {
                 "action": "remove_command",
-                "command_data": self.custom_commands[validated_name],
+                "command_data": command_data,
+                "workflow_deleted": workflow_deleted,
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
             backup_file = create_backup(self.backups_dir, backup_data)
@@ -487,13 +751,20 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "REMOVE_COMMAND",
-                f"Command: {validated_name}, Backup: {backup_file.name}"
+                f"Command: {validated_name}, Workflow deleted: {workflow_deleted}, Backup: {backup_file.name}"
             )
+
+            workflow_info = ""
+            if has_workflow:
+                if workflow_deleted:
+                    workflow_info = "\n🗑️ Associated workflow deleted from n8n"
+                else:
+                    workflow_info = f"\n⚠️ Workflow `{workflow_id}` kept in n8n"
 
             await ctx.send(
                 f"✅ **Command Removed**\n\n"
                 f"Command `{validated_name}` has been removed.\n"
-                f"Backup saved to: `{backup_file.name}`"
+                f"Backup saved to: `{backup_file.name}`{workflow_info}"
             )
 
         except ValidationError as e:
@@ -502,29 +773,44 @@ class AdminCommands(commands.Cog):
             error_msg = handle_exception(e, "remove_command")
             await ctx.send(error_msg)
 
-    @commands.command(name="reload")
+    @commands.command(name=CommandNames.RELOAD)
     async def reload_cog(self, ctx, cog_name: str = None):
         """
         Reload a specific cog or all custom cogs.
 
         Usage: !reload [cog_name]
+        Examples:
+            !reload admin              → Reload cogs.admin
+            !reload cogs.n8n_setup     → Reload cogs.n8n_setup
+            !reload mycommand          → Reload cogs.custom_mycommand
         """
         self._check_admin(ctx)
 
         if cog_name:
             # Reload specific cog
+            original_name = cog_name
             cog_name = cog_name.lower()
-            if cog_name.startswith("custom_"):
-                cog_name = f"cogs.{cog_name}"
+            
+            # If it already has "cogs." prefix, use as-is
+            if cog_name.startswith("cogs."):
+                extension_name = cog_name
+            # If it starts with "custom_", add "cogs." prefix
+            elif cog_name.startswith("custom_"):
+                extension_name = f"cogs.{cog_name}"
+            # Check if it's a built-in cog (admin, help, n8n_setup, etc.)
+            elif cog_name in ['admin', 'help', 'examples', 'permissions', 'analytics', 
+                             'interactive_builder', 'n8n_setup', 'custom_aness']:
+                extension_name = f"cogs.{cog_name}"
+            # Otherwise assume it's a custom command
             else:
-                cog_name = f"cogs.custom_{cog_name}"
+                extension_name = f"cogs.custom_{cog_name}"
 
             try:
-                await self.bot.reload_extension(cog_name)
-                await ctx.send(f"✅ Reloaded cog: `{cog_name}`")
-                self.bot.logger.info(f"Reloaded cog: {cog_name}")
+                await self.bot.reload_extension(extension_name)
+                await ctx.send(f"✅ Reloaded cog: `{extension_name}`")
+                self.bot.logger.info(f"Reloaded cog: {extension_name}")
             except Exception as e:
-                await ctx.send(f"❌ Failed to reload cog `{cog_name}`: {e}")
+                await ctx.send(f"❌ Failed to reload cog `{extension_name}`: {e}")
         else:
             # Reload all custom cogs
             reloaded = []
@@ -547,7 +833,7 @@ class AdminCommands(commands.Cog):
             if failed:
                 await ctx.send(f"Failed cogs:\n" + "\n".join(f"• {failure}" for failure in failed))
 
-    @commands.command(name="exportcommands")
+    @commands.command(name=CommandNames.EXPORT_COMMANDS)
     async def export_commands(self, ctx):
         """Export all custom commands to JSON."""
         self._check_admin(ctx)
@@ -585,7 +871,7 @@ class AdminCommands(commands.Cog):
             error_msg = handle_exception(e, "export_commands")
             await ctx.send(error_msg)
 
-    @commands.command(name="cleanupbackups")
+    @commands.command(name=CommandNames.CLEANUP_BACKUPS)
     async def cleanup_backups(self, ctx, days: int = None):
         """Clean up old backup files."""
         self._check_admin(ctx)
@@ -614,7 +900,6 @@ class AdminCommands(commands.Cog):
         """Generate a Python file for a custom command."""
         # Prepare template variables
         class_name = f"{name.capitalize()}Command"
-        webhook_endpoint = self._parse_webhook_url(webhook_url)
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         description = f"Auto-generated command: {name}"
 
@@ -637,7 +922,7 @@ class AdminCommands(commands.Cog):
             template_vars = {
                 "command_name": name,
                 "class_name": class_name,
-                "webhook_endpoint": webhook_endpoint,
+                "webhook_url": webhook_url,
                 "timestamp": timestamp,
                 "description": description,
                 "param_name": param_name,
@@ -653,7 +938,7 @@ class AdminCommands(commands.Cog):
             template_vars = {
                 "command_name": name,
                 "class_name": class_name,
-                "webhook_endpoint": webhook_endpoint,
+                "webhook_url": webhook_url,
                 "timestamp": timestamp,
                 "description": description,
                 "param_list": param_list,
@@ -669,7 +954,7 @@ class AdminCommands(commands.Cog):
             template_vars = {
                 "command_name": name,
                 "class_name": class_name,
-                "webhook_endpoint": webhook_endpoint,
+                "webhook_url": webhook_url,
                 "timestamp": timestamp,
                 "description": description,
                 "param_list": param_list,

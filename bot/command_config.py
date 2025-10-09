@@ -36,15 +36,34 @@ class CommandNames:
     PING = "ping"
     
     # Command Management
-    LIST_COMMANDS = "commands"  # Changed from listcommands
-    ADD_COMMAND = "addcommand"
-    REMOVE_COMMAND = "removecommand"
-    ADD_FILE_COMMAND = "addfilecommand"
+    LIST_COMMANDS = "commands"  # List all commands
+    ADD_COMMAND = "addcommand"  # Create new command
+    REMOVE_COMMAND = "delete"  # Delete command (changed from removecommand)
+    ADD_FILE_COMMAND = "addfilecommand"  # Create file upload command
+    ADD_ASYNC_COMMAND = "addasynccommand"  # Create async command
+    QUICK_COMMAND = "quickcommand"  # Quick workflow creation
     
     # Admin Commands
     RELOAD = "reload"
     EXPORT_COMMANDS = "exportcommands"
     CLEANUP_BACKUPS = "cleanupbackups"
+    
+    # n8n Setup Commands
+    SETUP_N8N = "setup_n8n"
+    N8N_STATUS = "n8n_status"
+    N8N_WORKFLOWS = "n8n_workflows"
+    
+    # Permission Commands
+    SET_PERMISSION = "setpermission"
+    REMOVE_PERMISSION = "removepermission"
+    CLEAR_PERMISSIONS = "clearpermissions"
+    SHOW_PERMISSIONS = "showpermissions"
+    EXPORT_PERMISSIONS = "exportpermissions"
+    IMPORT_PERMISSIONS = "importpermissions"
+    RESET_PERMISSIONS = "resetpermissions"
+    
+    # Interactive Builder
+    BUILD_COMMAND = "buildcommand"
 
 
 # =============================================================================
