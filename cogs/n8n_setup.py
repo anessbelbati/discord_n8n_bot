@@ -715,15 +715,14 @@ class N8nSetupCog(commands.Cog):
     async def visualize_workflow_slash(
         self,
         interaction: discord.Interaction,
-        workflow: str,
-        format: str = "compact"
+        workflow: str
     ):
         """
-        Visualize workflow structure with nodes and connections.
-        
+        🎨 Revolutionary Discord-native workflow visualizer.
+        Interactive n8n-style experience entirely within Discord.
+
         Args:
             workflow: The workflow ID (from autocomplete)
-            format: Display format - 'compact' or 'detailed' (default: compact)
         """
         # Check permissions
         if not self._check_permissions(interaction):
@@ -732,390 +731,237 @@ class N8nSetupCog(commands.Cog):
                 ephemeral=True
             )
             return
-        
+
         if not hasattr(self.bot, 'n8n_client'):
             await interaction.response.send_message(
                 "❌ n8n client not initialized. Use `/n8n setup` to configure.",
                 ephemeral=True
             )
             return
-        
+
+        # Send immediate loading message with visual indicator
         await interaction.response.defer(ephemeral=True)
-        
+
+        # Send loading message
+        loading_msg = await interaction.followup.send(
+            embed=discord.Embed(
+                title="⚡ **Generating Beautiful Visualization**",
+                description=(
+                    f"🎨 **Creating stunning workflow diagram for:** `{workflow}`\n\n"
+                    f"📊 **Analyzing workflow structure...**\n"
+                    f"🔗 **Mapping connections and nodes...**\n"
+                    f"🎯 **Preparing interactive interface...**\n\n"
+                    f"✨ **This will look amazing! Please wait...** ⚡"
+                ),
+                color=0x667eea,
+                timestamp=discord.utils.utcnow()
+            ).set_footer(
+                text="Powered by Plotly • Revolutionary Visualizer v2.0",
+                icon_url="https://n8n.io/favicon.ico"
+            ),
+            ephemeral=True
+        )
+
         try:
-            # Get workflow data
+            # Get workflow data with visual feedback update
+            try:
+                await loading_msg.edit(
+                    embed=discord.Embed(
+                        title="⚡ **Fetching Workflow Data**",
+                        description=(
+                            f"🔍 **Retrieving workflow from n8n...**\n"
+                            f"📡 **Connecting to your n8n instance...**\n"
+                            f"📊 **Parsing workflow structure...**\n\n"
+                            f"✨ **Almost ready with beautiful graphics!**"
+                        ),
+                        color=0x667eea,
+                        timestamp=discord.utils.utcnow()
+                    ).set_footer(
+                        text="Powered by Plotly • Revolutionary Visualizer v2.0",
+                        icon_url="https://n8n.io/favicon.ico"
+                    )
+                )
+            except:
+                pass  # Ignore if message was deleted
+
             workflow_data = await self.bot.n8n_client.get_workflow(workflow)
-            
+
             if not workflow_data:
                 await interaction.followup.send(
                     f"❌ Workflow not found: `{workflow}`",
                     ephemeral=True
                 )
                 return
-            
-            # Parse workflow structure
+
+            # Parse workflow structure with visual feedback
+            try:
+                await loading_msg.edit(
+                    embed=discord.Embed(
+                        title="⚡ **Processing Workflow Structure**",
+                        description=(
+                            f"🏗️ **Building workflow model...**\n"
+                            f"📦 **Organizing {len(workflow_data.get('nodes', []))} nodes...**\n"
+                            f"🔗 **Analyzing connections...**\n\n"
+                            f"🎨 **Preparing beautiful visualization!**"
+                        ),
+                        color=0x667eea,
+                        timestamp=discord.utils.utcnow()
+                    ).set_footer(
+                        text="Powered by Plotly • Revolutionary Visualizer v2.0",
+                        icon_url="https://n8n.io/favicon.ico"
+                    )
+                )
+            except:
+                pass
+
             workflow_name = workflow_data.get('name', 'Unnamed Workflow')
             nodes = workflow_data.get('nodes', [])
             connections = workflow_data.get('connections', {})
-            
+            active = workflow_data.get('active', False)
+
             if not nodes:
-                await interaction.followup.send(
-                    f"❌ Workflow **{workflow_name}** has no nodes to visualize.",
+                await loading_msg.edit(
+                    embed=discord.Embed(
+                        title="❌ **Empty Workflow**",
+                        description=f"Workflow **{workflow_name}** has no nodes to visualize.",
+                        color=0xff6b6b,
+                        timestamp=discord.utils.utcnow()
+                    ),
                     ephemeral=True
                 )
                 return
-            
-            # Build visualization
-            visualization = self._build_workflow_visualization(
-                workflow_name, nodes, connections, format
+
+            # Final loading state
+            try:
+                await loading_msg.edit(
+                    embed=discord.Embed(
+                        title="🚀 **Almost Ready!**",
+                        description=(
+                            f"✅ **Workflow analysis complete!**\n"
+                            f"🎨 **Generating stunning interface...**\n"
+                            f"🔧 **Loading interactive controls...**\n\n"
+                            f"💫 **Here comes the beautiful visualization!**"
+                        ),
+                        color=0x667eea,
+                        timestamp=discord.utils.utcnow()
+                    ).set_footer(
+                        text="Powered by Plotly • Revolutionary Visualizer v2.0",
+                        icon_url="https://n8n.io/favicon.ico"
+                    )
+                )
+            except:
+                pass
+
+            # Import the revolutionary new visualization view
+            from bot.workflow_view import WorkflowView
+
+            # Create revolutionary interactive view
+            view = WorkflowView(
+                workflow_id=workflow,
+                workflow_name=workflow_name,
+                nodes=nodes,
+                connections=connections,
+                active=active,
+                n8n_client=self.bot.n8n_client
             )
-            
-            # Create embed with gradient color
+
+            # Create clean, focused initial embed
             embed = discord.Embed(
-                title=f"🎨 Workflow Visualization: {workflow_name}",
-                description="*Enhanced visual representation of your n8n workflow*",
-                color=0x7289DA  # Discord blurple
+                title=f"🎨 {workflow_name}",
+                description=(
+                    f"***Interactive Workflow Visualization***\n\n"
+                    f"🎯 **Professional diagrams with stunning visuals**\n\n"
+                    f"📊 **Overview** • ⚡ **Node Grid** • 🌊 **Flow View**\n"
+                    f"▶️ **Execution** • 🎨 **🖼️ PLOTLY Diagram**\n\n"
+                    f"✨ **Beautiful horizontal layout & modern styling**"
+                ),
+                color=0x667eea
             )
-            
-            # Add workflow info with enhanced formatting
-            active = workflow_data.get('active', False)
-            status_emoji = "✅ ACTIVE" if active else "⏸️ INACTIVE"
-            
-            # Count connections
-            total_connections = sum(len(v) for k, v in connections.items())
-            
+
+            # Add impressive stats
+            status_emoji = "🟢" if active else "🔴"
+            status_text = "ACTIVE" if active else "INACTIVE"
+
+            total_connections = sum(
+                len(self._extract_targets_from_connections(v))
+                for v in connections.values()
+            )
+
+            # Calculate node types diversity
+            node_types = {}
+            for node in nodes:
+                node_type = node.get('type', 'Unknown').split('.')[-1]
+                node_types[node_type] = node_types.get(node_type, 0) + 1
+
+            # Add clean status overview
             embed.add_field(
-                name="� Workflow Metrics",
+                name="📊 **Workflow Overview**",
                 value=f"```yaml\n"
-                      f"Status:      {status_emoji}\n"
-                      f"Nodes:       {len(nodes)} total\n"
-                      f"Connections: {total_connections} links\n"
-                      f"Format:      {format.upper()}\n"
+                      f"Status:       {status_emoji} {status_text}\n"
+                      f"Total Nodes:  {len(nodes)}\n"
+                      f"Connections:  {total_connections}\n"
+                      f"Node Types:   {len(node_types)}\n"
                       f"```",
                 inline=False
             )
-            
-            # Split visualization into chunks if needed (Discord embed field limit: 1024 chars)
-            chunks = self._split_text(visualization, 1024)
-            
-            for i, chunk in enumerate(chunks):
-                if i == 0:
-                    field_name = "🎯 Execution Flow"
-                else:
-                    field_name = f"� Flow Continued ({i+1}/{len(chunks)})"
-                    
-                embed.add_field(
-                    name=field_name,
-                    value=f"```\n{chunk}\n```",
-                    inline=False
-                )
-            
-            # Enhanced legend with all symbols
-            legend = (
-                "**🗺️ Symbol Guide:**\n"
-                "```\n"
-                "═══▶  Main flow path\n"
-                "═⚠═▶  Error handler\n"
-                "═↻═▶  Fallback path\n"
-                "↻     Loop detected\n"
-                "🟢    Active node\n"
-                "🔴    Disabled node\n"
-                "🏁    Flow endpoint\n"
-                "🚀    Start node\n"
-                "╔═╗   Node container\n"
-                "├─╼   Branch point\n"
-                "└─╼   Last branch\n"
-                "```"
+
+            # Add clean call-to-action
+            embed.add_field(
+                name="🎯 **Get Started**",
+                value=(
+                    "**Use the dropdown menu** above to explore different views!\n\n"
+                    "📊 Overview • ⚡ Node Grid • 🌊 Flow View\n"
+                    "▶️ Execution • 🎨 **PLOTLY Diagram**\n\n"
+                    "✨ **Try the PLOTLY Diagram for stunning visuals!**"
+                ),
+                inline=False
             )
-            embed.add_field(name="📖 Visual Legend", value=legend, inline=False)
-            
-            # Add tips
-            tips = (
-                "💡 **Pro Tips:**\n"
-                "• Use `format: detailed` for boxed node view\n"
-                "• Check disconnected nodes for errors\n"
-                "• Look for loop symbols (↻) for circular flows\n"
-                "• Export workflow for full JSON structure"
+
+            embed.set_thumbnail(
+                url="https://n8n.io/favicon.ico"
             )
-            embed.add_field(name="💡 Tips", value=tips, inline=False)
-            
+
             embed.set_footer(
-                text=f"Workflow ID: {workflow} | Enhanced Visualization Mode",
+                text=f"ID: {workflow} | Powered by Plotly",
                 icon_url="https://n8n.io/favicon.ico"
             )
-            
-            # Add timestamp
             embed.timestamp = discord.utils.utcnow()
-            
-            await interaction.followup.send(embed=embed, ephemeral=True)
-            
-        except N8nAPIError as e:
-            await interaction.followup.send(
-                f"❌ n8n API Error: {e.message}",
-                ephemeral=True
-            )
+
+            # Delete loading message and send final result
+            try:
+                await loading_msg.delete()
+            except:
+                pass
+
+            await interaction.followup.send(embed=embed, view=view, ephemeral=True)
+
         except Exception as e:
             logger.error(f"Error visualizing workflow: {e}", exc_info=True)
-            await interaction.followup.send(
-                f"❌ Error visualizing workflow: {str(e)}",
-                ephemeral=True
-            )
-    
-    def _build_workflow_visualization(
-        self, 
-        workflow_name: str, 
-        nodes: list, 
-        connections: dict, 
-        format_type: str
-    ) -> str:
-        """
-        Build ENHANCED ASCII visualization of workflow structure with crazy visuals!
-        
-        Args:
-            workflow_name: Name of the workflow
-            nodes: List of node objects
-            connections: Connection mapping
-            format_type: 'compact' or 'detailed'
-        
-        Returns:
-            String representation of workflow visualization
-        """
-        # Node type to emoji mapping
-        NODE_ICONS = {
-            'trigger': '🎯',
-            'webhook': '🔗',
-            'discord': '💬',
-            'http': '🌐',
-            'code': '⚙️',
-            'function': '🔧',
-            'if': '❓',
-            'switch': '🔀',
-            'merge': '🔄',
-            'set': '📝',
-            'filter': '🔍',
-            'split': '✂️',
-            'aggregate': '📊',
-            'loop': '🔁',
-            'error': '⚠️',
-            'email': '📧',
-            'database': '💾',
-            'mysql': '🐬',
-            'postgres': '🐘',
-            'mongodb': '🍃',
-            'redis': '🔴',
-            'schedule': '⏰',
-            'cron': '📅',
-            'wait': '⏸️',
-            'default': '📦'
-        }
-        
-        # Build node lookup
-        node_map = {node['name']: node for node in nodes}
-        
-        # Build connection graph with connection types
-        graph = {}  # {source: [(target, connection_type), ...]}
-        
-        for source_name, outputs in connections.items():
-            if source_name not in graph:
-                graph[source_name] = []
-            
-            # connections structure: {"Node Name": {"main": [[ {"node": "Target", ...} ]]}}
-            for output_name, output_arrays in outputs.items():
-                # output_arrays is a list of lists (for multiple outputs)
-                if isinstance(output_arrays, list):
-                    for output_array in output_arrays:
-                        if isinstance(output_array, list):
-                            for conn in output_array:
-                                if isinstance(conn, dict):
-                                    target_node = conn.get('node')
-                                    conn_type = conn.get('type', 'main')
-                                    if target_node:
-                                        graph[source_name].append((target_node, conn_type, output_name))
-        
-        # Find start nodes (nodes with no incoming connections)
-        all_targets = set()
-        for targets in graph.values():
-            all_targets.update([t[0] for t in targets])
-        
-        start_nodes = [node['name'] for node in nodes if node['name'] not in all_targets]
-        
-        if not start_nodes:
-            # Fallback: use first node if no clear start
-            start_nodes = [nodes[0]['name']]
-        
-        # Build visualization
-        lines = []
-        visited = set()
-        node_depths = {}  # Track depth for each node
-        
-        def get_node_icon(node_type: str) -> str:
-            """Get emoji icon for node type."""
-            type_lower = node_type.lower()
-            for key, icon in NODE_ICONS.items():
-                if key in type_lower:
-                    return icon
-            return NODE_ICONS['default']
-        
-        def get_status_indicator(node: dict) -> str:
-            """Get status indicator for node."""
-            disabled = node.get('disabled', False)
-            if disabled:
-                return '🔴'
-            return '🟢'
-        
-        def get_node_label(node_name: str, depth: int = 0) -> str:
-            """Get beautifully formatted node label with box drawing."""
-            node = node_map.get(node_name, {})
-            node_type = node.get('type', 'Unknown')
-            icon = get_node_icon(node_type)
-            status = get_status_indicator(node)
-            
-            if format_type == 'detailed':
-                disabled = node.get('disabled', False)
-                type_display = node_type
-                
-                # Add execution count if available
-                notes = node.get('notes', '')
-                position = node.get('position', [0, 0])
-                
-                status_text = "DISABLED" if disabled else "ACTIVE"
-                
-                # Create boxed node
-                box_top = "╔" + "═" * (len(node_name) + 4) + "╗"
-                box_mid = f"║ {icon} {status} {node_name} ║"
-                box_bot = "╚" + "═" * (len(node_name) + 4) + "╝"
-                type_line = f"   └─ Type: {type_display}"
-                status_line = f"   └─ Status: {status_text}"
-                
-                return f"{box_top}\n{box_mid}\n{box_bot}\n{type_line}\n{status_line}"
-            else:
-                # Compact with emoji and status
-                type_short = node_type.split('.')[-1]
-                return f"{icon} {status} {node_name} [{type_short}]"
-        
-        def get_connection_symbol(conn_type: str, output_name: str) -> str:
-            """Get symbol for connection type."""
-            if output_name == 'main':
-                return '═══▶'
-            elif 'error' in output_name.lower():
-                return '═⚠═▶'
-            elif 'fallback' in output_name.lower():
-                return '═↻═▶'
-            else:
-                return '───▶'
-        
-        def visualize_node(node_name: str, prefix: str = "", is_last: bool = True, depth: int = 0):
-            """Recursively visualize node and its connections with enhanced graphics."""
-            node_depths[node_name] = depth
-            
-            if node_name in visited:
-                # Loop detected - show with special symbol
-                node = node_map.get(node_name, {})
-                icon = get_node_icon(node.get('type', ''))
-                connector = "└─╼" if is_last else "├─╼"
-                lines.append(f"{prefix}{connector} {icon} {node_name} ↻ LOOP BACK")
-                return
-            
-            visited.add(node_name)
-            
-            # Draw connection line
-            if depth == 0:
-                # Root node - special header
-                lines.append("╭" + "─" * 50 + "╮")
-                lines.append(f"│  🚀 START: {node_name}")
-                lines.append("╰" + "─" * 50 + "╯")
-            else:
-                connector = "└─╼" if is_last else "├─╼"
-                lines.append(f"{prefix}{connector} {get_node_label(node_name, depth)}")
-            
-            # Get connections
-            targets = graph.get(node_name, [])
-            
-            if targets:
-                extension = "    " if is_last else "│   "
-                
-                # Show connection count if multiple
-                if len(targets) > 1:
-                    branch_line = f"{prefix}{extension}╠═══ {len(targets)} branches ═══╣"
-                    lines.append(branch_line)
-                
-                for i, (target, conn_type, output_name) in enumerate(targets):
-                    is_last_target = (i == len(targets) - 1)
-                    
-                    # Draw connection arrow
-                    arrow = get_connection_symbol(conn_type, output_name)
-                    if not is_last_target:
-                        lines.append(f"{prefix}{extension}│")
-                        lines.append(f"{prefix}{extension}├─{arrow}")
-                    else:
-                        lines.append(f"{prefix}{extension}│")
-                        lines.append(f"{prefix}{extension}└─{arrow}")
-                    
-                    visualize_node(target, prefix + extension, is_last_target, depth + 1)
-            else:
-                # End node - show terminus
-                end_extension = "    " if is_last else "│   "
-                lines.append(f"{prefix}{end_extension}╰──▶ 🏁 END")
-        
-        # Header
-        lines.append("╔" + "═" * 60 + "╗")
-        lines.append(f"║  📊 WORKFLOW: {workflow_name[:48]}")
-        lines.append(f"║  🔢 Total Nodes: {len(nodes)}")
-        lines.append(f"║  🔗 Total Connections: {sum(len(v) for v in graph.values())}")
-        lines.append(f"║  🎯 Entry Points: {len(start_nodes)}")
-        lines.append("╚" + "═" * 60 + "╝")
-        lines.append("")
-        
-        # Visualize each start node
-        for i, start_node in enumerate(start_nodes):
-            if i > 0:
-                lines.append("")
-                lines.append("─" * 60)
-                lines.append("")
-            visualize_node(start_node, "", True, 0)
-        
-        # Add any orphaned nodes (nodes not connected)
-        orphaned = [n['name'] for n in nodes if n['name'] not in visited]
-        if orphaned:
-            lines.append("")
-            lines.append("╔" + "═" * 60 + "╗")
-            lines.append("║  ⚠️  DISCONNECTED NODES (NOT IN FLOW)")
-            lines.append("╚" + "═" * 60 + "╝")
-            for node_name in orphaned:
-                node = node_map.get(node_name, {})
-                icon = get_node_icon(node.get('type', ''))
-                status = get_status_indicator(node)
-                lines.append(f"  🔸 {icon} {status} {node_name}")
-        
-        # Add statistics footer
-        lines.append("")
-        lines.append("╔" + "═" * 60 + "╗")
-        lines.append("║  📈 FLOW STATISTICS")
-        lines.append("╠" + "═" * 60 + "╣")
-        
-        # Count node types
-        type_counts = {}
-        for node in nodes:
-            node_type = node.get('type', 'Unknown').split('.')[-1]
-            type_counts[node_type] = type_counts.get(node_type, 0) + 1
-        
-        for node_type, count in sorted(type_counts.items(), key=lambda x: x[1], reverse=True)[:5]:
-            icon = get_node_icon(node_type)
-            lines.append(f"║  {icon} {node_type}: {count}")
-        
-        # Max depth
-        max_depth = max(node_depths.values()) if node_depths else 0
-        lines.append(f"║  📏 Max Depth: {max_depth}")
-        
-        # Active vs disabled
-        active = sum(1 for n in nodes if not n.get('disabled', False))
-        disabled = len(nodes) - active
-        lines.append(f"║  🟢 Active: {active}  🔴 Disabled: {disabled}")
-        
-        lines.append("╚" + "═" * 60 + "╝")
-        
-        return "\n".join(lines)
-    
+
+            # Update loading message with error
+            try:
+                await loading_msg.edit(
+                    embed=discord.Embed(
+                        title="❌ **Visualization Failed**",
+                        description=(
+                            f"⚠️ **Something went wrong while generating your beautiful diagram**\n\n"
+                            f"**Error:** {str(e)}\n\n"
+                            f"💡 **Please try again in a moment**"
+                        ),
+                        color=0xff6b6b,
+                        timestamp=discord.utils.utcnow()
+                    ).set_footer(
+                        text="Revolutionary Visualizer v2.0",
+                        icon_url="https://n8n.io/favicon.ico"
+                    ),
+                    ephemeral=True
+                )
+            except:
+                await interaction.followup.send(
+                    f"❌ Error visualizing workflow: {str(e)}",
+                    ephemeral=True
+                )
+
     def _create_overview_embed(self, workflow_name: str, workflow_id: str, nodes: list, connections: dict, active: bool, workflow_data: dict) -> discord.Embed:
         """Create a beautiful overview embed with key metrics and quick insights."""
         embed = discord.Embed(

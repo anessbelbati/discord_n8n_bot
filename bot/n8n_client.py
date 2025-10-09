@@ -155,14 +155,14 @@ class N8nClient:
     async def update_workflow(self, workflow_id: str, workflow_data: Dict[str, Any]) -> bool:
         """
         Update an existing workflow.
-        
+
         Args:
             workflow_id: n8n workflow ID
             workflow_data: Updated workflow configuration
-        
+
         Returns:
             True if update successful
-        
+
         Raises:
             N8nAPIError: If update fails
         """
@@ -177,6 +177,39 @@ class N8nClient:
                 ) as response:
                     if response.status == 200:
                         self.logger.info(f"Updated workflow: {workflow_id}")
+                        return True
+                    else:
+                        text = await response.text()
+                        raise N8nAPIError(response.status, text)
+        except aiohttp.ClientError as e:
+            raise N8nAPIError(500, f"Connection error: {str(e)}")
+
+    async def update_workflow_status(self, workflow_id: str, active: bool) -> bool:
+        """
+        Update workflow active/inactive status.
+
+        Args:
+            workflow_id: n8n workflow ID
+            active: True to activate, False to deactivate
+
+        Returns:
+            True if status update successful
+
+        Raises:
+            N8nAPIError: If status update fails
+        """
+        try:
+            # Use n8n's specific activation/deactivation endpoints
+            endpoint = f"{self.base_url}/api/v1/workflows/{workflow_id}/{'activate' if active else 'deactivate'}"
+
+            async with aiohttp.ClientSession() as session:
+                async with session.post(
+                    endpoint,
+                    headers=self.headers,
+                    timeout=aiohttp.ClientTimeout(total=30)
+                ) as response:
+                    if response.status in [200, 204]:
+                        self.logger.info(f"{'Activated' if active else 'Deactivated'} workflow: {workflow_id}")
                         return True
                     else:
                         text = await response.text()
@@ -377,7 +410,62 @@ class N8nClient:
                         raise N8nAPIError(response.status, text)
         except aiohttp.ClientError as e:
             raise N8nAPIError(500, f"Connection error: {str(e)}")
-    
+
+    async def get_workflow_stats(self, workflow_id: str) -> Dict[str, Any]:
+        """
+        Get detailed statistics for a workflow.
+
+        Args:
+            workflow_id: n8n workflow ID
+
+        Returns:
+            Dictionary containing workflow statistics
+
+        Raises:
+            N8nAPIError: If request fails
+        """
+        try:
+            # Get executions for stats
+            executions = await self.get_executions(workflow_id, limit=100)
+
+            # Calculate stats
+            total_executions = len(executions)
+            successful_executions = sum(1 for e in executions if e.get('finished') and not e.get('stoppedAt'))
+            failed_executions = total_executions - successful_executions
+
+            # Get workflow data
+            workflow = await self.get_workflow(workflow_id)
+
+            return {
+                'total_executions': total_executions,
+                'successful_executions': successful_executions,
+                'failed_executions': failed_executions,
+                'success_rate': (successful_executions / total_executions * 100) if total_executions > 0 else 0,
+                'nodes_count': len(workflow.get('nodes', [])) if workflow else 0,
+                'connections_count': sum(
+                    len(self._extract_connections(v))
+                    for v in workflow.get('connections', {}).values()
+                ) if workflow else 0,
+                'active': workflow.get('active', False) if workflow else False,
+                'last_execution': executions[0].get('startedAt') if executions else None,
+                'recent_executions': executions[:10]
+            }
+        except Exception as e:
+            self.logger.error(f"Error getting workflow stats: {e}")
+            return {}
+
+    def _extract_connections(self, outputs: Dict) -> List[str]:
+        """Extract target nodes from connection outputs."""
+        targets = []
+        for output_arrays in outputs.values():
+            if isinstance(output_arrays, list):
+                for output_array in output_arrays:
+                    if isinstance(output_array, list):
+                        for conn in output_array:
+                            if isinstance(conn, dict) and 'node' in conn:
+                                targets.append(conn['node'])
+        return targets
+
     async def get_executions(self, workflow_id: Optional[str] = None, limit: int = 10) -> List[Dict]:
         """
         Get workflow execution history.

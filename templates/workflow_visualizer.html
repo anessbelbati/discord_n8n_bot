@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{WORKFLOW_NAME}} - n8n Workflow Visualizer</title>
+    <script src="https://cdn.jsdelivr.net/npm/viz.js@2.1.2/viz.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/viz.js@2.1.2/full.render.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #FF6B6B 0%, #FF8E53 100%);
+            color: white;
+            padding: 30px;
+            border-bottom: 4px solid rgba(255,255,255,0.2);
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .header .subtitle {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+            margin-top: 10px;
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+        }
+
+        .status-badge.active {
+            background: rgba(76, 217, 100, 0.3);
+            border: 2px solid #4cd964;
+        }
+
+        .status-badge.inactive {
+            background: rgba(255, 149, 0, 0.3);
+            border: 2px solid #ff9500;
+        }
+
+        .controls {
+            padding: 20px 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: white;
+            color: #667eea;
+            border: 2px solid #667eea;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .zoom-controls {
+            display: flex;
+            gap: 10px;
+            margin-left: auto;
+        }
+
+        .canvas-wrapper {
+            padding: 40px;
+            background: #fafbfc;
+            min-height: 600px;
+            position: relative;
+            overflow: auto;
+        }
+
+        .canvas {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 500px;
+            position: relative;
+            transform-origin: center center;
+            transition: transform 0.3s ease;
+        }
+
+        #workflow-graph {
+            width: 100%;
+            height: 100%;
+        }
+
+        #workflow-graph svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .stats-panel {
+            padding: 30px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 1em;
+            font-weight: 600;
+        }
+
+        .node-legend {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+        }
+
+        .node-legend h3 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .legend-items {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            background: white;
+            border-radius: 6px;
+            font-size: 0.9em;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 60px;
+            font-size: 1.2em;
+            color: #667eea;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .node-tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 0.9em;
+            pointer-events: none;
+            z-index: 1000;
+            display: none;
+            max-width: 300px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+
+        /* Custom node styles for the graph */
+        .node {
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .node:hover {
+            filter: brightness(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>
+                <span>🎨</span>
+                <span>{{WORKFLOW_NAME}}</span>
+            </h1>
+            <div class="subtitle">Interactive Workflow Visualization</div>
+            <span class="status-badge {{STATUS_CLASS}}">
+                {{STATUS_ICON}} {{STATUS_TEXT}}
+            </span>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-primary" onclick="resetZoom()">
+                🔄 Reset View
+            </button>
+            <button class="btn btn-secondary" onclick="exportSVG()">
+                💾 Export SVG
+            </button>
+            <button class="btn btn-success" onclick="fitToScreen()">
+                📐 Fit to Screen
+            </button>
+            <div class="zoom-controls">
+                <button class="btn btn-secondary" onclick="zoomOut()">➖</button>
+                <button class="btn btn-secondary" onclick="zoomIn()">➕</button>
+            </div>
+        </div>
+
+        <div class="canvas-wrapper">
+            <div class="canvas" id="canvas">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <div>Rendering workflow visualization...</div>
+                </div>
+                <div id="workflow-graph"></div>
+            </div>
+        </div>
+
+        <div class="stats-panel">
+            <h2>📊 Workflow Statistics</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">{{TOTAL_NODES}}</div>
+                    <div class="stat-label">Total Nodes</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{TOTAL_CONNECTIONS}}</div>
+                    <div class="stat-label">Connections</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ACTIVE_NODES}}</div>
+                    <div class="stat-label">Active Nodes</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{MAX_DEPTH}}</div>
+                    <div class="stat-label">Flow Depth</div>
+                </div>
+            </div>
+
+            <div class="node-legend">
+                <h3>🎯 Node Type Legend</h3>
+                <div class="legend-items">
+                    {{NODE_LEGEND}}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="node-tooltip" id="tooltip"></div>
+
+    <script>
+        // Workflow data injected from Python
+        const workflowData = {{WORKFLOW_DATA}};
+        
+        let currentZoom = 1;
+        const canvas = document.getElementById('canvas');
+        const graphContainer = document.getElementById('workflow-graph');
+
+        // Generate DOT language graph
+        function generateDOT(data) {
+            const nodes = data.nodes || [];
+            const connections = data.connections || {};
+            
+            let dot = 'digraph workflow {\n';
+            dot += '  rankdir=LR;\n';
+            dot += '  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12];\n';
+            dot += '  edge [fontname="Arial", fontsize=10, color="#666666"];\n';
+            dot += '  bgcolor="transparent";\n';
+            dot += '  pad=0.5;\n\n';
+
+            // Define color schemes for different node types
+            const nodeColors = {
+                trigger: '#FF6B6B',
+                webhook: '#4ECDC4',
+                http: '#45B7D1',
+                code: '#FFA07A',
+                function: '#FF8E53',
+                if: '#FFD93D',
+                switch: '#6BCF7F',
+                set: '#95E1D3',
+                filter: '#A8E6CF',
+                default: '#667eea'
+            };
+
+            // Add nodes with styling
+            nodes.forEach(node => {
+                const nodeName = node.name.replace(/"/g, '\\"');
+                const nodeType = node.type.split('.').pop().toLowerCase();
+                const disabled = node.disabled || false;
+                
+                let color = nodeColors.default;
+                for (const [key, value] of Object.entries(nodeColors)) {
+                    if (nodeType.includes(key)) {
+                        color = value;
+                        break;
+                    }
+                }
+
+                const fillColor = disabled ? '#CCCCCC' : color;
+                const fontColor = disabled ? '#666666' : 'white';
+                const icon = getNodeIcon(nodeType);
+                
+                dot += `  "${nodeName}" [label="${icon} ${nodeName}", fillcolor="${fillColor}", fontcolor="${fontColor}", penwidth=2];\n`;
+            });
+
+            dot += '\n';
+
+            // Add connections
+            for (const [source, outputs] of Object.entries(connections)) {
+                for (const [outputName, outputArrays] of Object.entries(outputs)) {
+                    if (Array.isArray(outputArrays)) {
+                        outputArrays.forEach(outputArray => {
+                            if (Array.isArray(outputArray)) {
+                                outputArray.forEach(conn => {
+                                    if (conn.node) {
+                                        const sourceName = source.replace(/"/g, '\\"');
+                                        const targetName = conn.node.replace(/"/g, '\\"');
+                                        const edgeStyle = outputName === 'main' ? 'solid' : 'dashed';
+                                        const edgeColor = outputName.includes('error') ? '#FF6B6B' : '#666666';
+                                        dot += `  "${sourceName}" -> "${targetName}" [style="${edgeStyle}", color="${edgeColor}", penwidth=2];\n`;
+                                    }
+                                });
+                            }
+                        });
+                    }
+                }
+            }
+
+            dot += '}';
+            return dot;
+        }
+
+        function getNodeIcon(nodeType) {
+            const icons = {
+                trigger: '🎯',
+                webhook: '🔗',
+                http: '🌐',
+                code: '⚙️',
+                function: '🔧',
+                if: '❓',
+                switch: '🔀',
+                set: '📝',
+                filter: '🔍',
+                default: '📦'
+            };
+
+            for (const [key, icon] of Object.entries(icons)) {
+                if (nodeType.includes(key)) {
+                    return icon;
+                }
+            }
+            return icons.default;
+        }
+
+        // Render the graph
+        async function renderGraph() {
+            try {
+                const viz = new Viz();
+                const dot = generateDOT(workflowData);
+                const svg = await viz.renderSVGElement(dot);
+                
+                // Clear loading and add graph
+                document.querySelector('.loading').style.display = 'none';
+                graphContainer.innerHTML = '';
+                graphContainer.appendChild(svg);
+
+                // Add interactivity
+                addNodeInteractivity();
+                fitToScreen();
+            } catch (error) {
+                console.error('Error rendering graph:', error);
+                graphContainer.innerHTML = '<div style="color: red; padding: 40px;">Error rendering graph. See console for details.</div>';
+            }
+        }
+
+        function addNodeInteractivity() {
+            const nodes = graphContainer.querySelectorAll('.node');
+            const tooltip = document.getElementById('tooltip');
+
+            nodes.forEach(node => {
+                node.addEventListener('mouseenter', (e) => {
+                    const title = node.querySelector('title');
+                    if (title) {
+                        tooltip.textContent = title.textContent;
+                        tooltip.style.display = 'block';
+                        updateTooltipPosition(e);
+                    }
+                });
+
+                node.addEventListener('mousemove', updateTooltipPosition);
+
+                node.addEventListener('mouseleave', () => {
+                    tooltip.style.display = 'none';
+                });
+
+                node.addEventListener('click', () => {
+                    const nodeName = node.querySelector('text').textContent;
+                    alert(`Node: ${nodeName}\nClick to edit in n8n (feature coming soon)`);
+                });
+            });
+        }
+
+        function updateTooltipPosition(e) {
+            const tooltip = document.getElementById('tooltip');
+            tooltip.style.left = (e.pageX + 15) + 'px';
+            tooltip.style.top = (e.pageY + 15) + 'px';
+        }
+
+        function zoomIn() {
+            currentZoom = Math.min(currentZoom + 0.2, 3);
+            applyZoom();
+        }
+
+        function zoomOut() {
+            currentZoom = Math.max(currentZoom - 0.2, 0.3);
+            applyZoom();
+        }
+
+        function resetZoom() {
+            currentZoom = 1;
+            applyZoom();
+            canvas.scrollLeft = 0;
+            canvas.scrollTop = 0;
+        }
+
+        function applyZoom() {
+            canvas.style.transform = `scale(${currentZoom})`;
+        }
+
+        function fitToScreen() {
+            const svg = graphContainer.querySelector('svg');
+            if (svg) {
+                const containerWidth = canvas.offsetWidth - 60;
+                const svgWidth = svg.getBBox().width;
+                currentZoom = Math.min(containerWidth / svgWidth, 1);
+                applyZoom();
+            }
+        }
+
+        function exportSVG() {
+            const svg = graphContainer.querySelector('svg');
+            if (svg) {
+                const svgData = new XMLSerializer().serializeToString(svg);
+                const blob = new Blob([svgData], { type: 'image/svg+xml' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = '{{WORKFLOW_NAME}}_visualization.svg';
+                a.click();
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        // Initialize
+        window.addEventListener('load', renderGraph);
+        window.addEventListener('resize', fitToScreen);
+    </script>
+</body>
+</html>
