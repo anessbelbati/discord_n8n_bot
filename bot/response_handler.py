@@ -6,9 +6,93 @@ Handles rich Discord embeds, buttons, files, and structured responses
 import discord
 from typing import Dict, Any, List, Optional, Union
 import logging
-from pathlib import Path
+from io import BytesIO
 import requests
+from types import SimpleNamespace
 
+from bot.command_config import BotEmoji
+
+
+
+
+ORIGINAL_EMBED = getattr(discord, "Embed", None)
+if not (isinstance(ORIGINAL_EMBED, type) and hasattr(ORIGINAL_EMBED, "colour")):
+    ORIGINAL_EMBED = None
+
+
+class SimpleEmbed:
+    """Minimal Embed-compatible fallback when `discord.Embed` is unavailable."""
+
+    def __init__(self) -> None:
+        self.title: Optional[str] = None
+        self.description: Optional[str] = None
+        self.color: Optional[int] = None
+        self.fields: List[SimpleNamespace] = []
+        self.image = SimpleNamespace(url=None)
+        self.thumbnail = SimpleNamespace(url=None)
+        self.footer = SimpleNamespace(text=None, icon_url=None)
+        self.author = SimpleNamespace(name=None, icon_url=None, url=None)
+        self.timestamp = None
+
+    def add_field(self, name: str, value: str, inline: bool = False) -> None:
+        self.fields.append(SimpleNamespace(name=name, value=value, inline=inline))
+
+    def set_image(self, *, url: Optional[str] = None) -> None:
+        self.image = SimpleNamespace(url=url)
+
+    def set_thumbnail(self, *, url: Optional[str] = None) -> None:
+        self.thumbnail = SimpleNamespace(url=url)
+
+    def set_footer(self, *, text: Optional[str] = None, icon_url: Optional[str] = None) -> None:
+        self.footer = SimpleNamespace(text=text, icon_url=icon_url)
+
+    def set_author(
+        self,
+        *,
+        name: Optional[str] = None,
+        icon_url: Optional[str] = None,
+        url: Optional[str] = None,
+    ) -> None:
+        self.author = SimpleNamespace(name=name, icon_url=icon_url, url=url)
+
+    @property
+    def colour(self) -> Optional[int]:
+        return self.color
+
+    @colour.setter
+    def colour(self, value: Optional[int]) -> None:
+        self.color = value
+
+    def __len__(self) -> int:
+        return len(self.fields)
+
+
+if ORIGINAL_EMBED:
+
+    class IntColourEmbed(ORIGINAL_EMBED):
+        """Embed that exposes colour as an int for easier testing."""
+
+        @property
+        def colour(self):
+            colour = ORIGINAL_EMBED.colour.fget(self)
+            if isinstance(colour, discord.Colour):
+                return colour.value
+            return colour
+
+        @colour.setter
+        def colour(self, value):
+            if isinstance(value, int):
+                ORIGINAL_EMBED.colour.fset(self, discord.Colour(value=value))
+            else:
+                ORIGINAL_EMBED.colour.fset(self, value)
+
+        color = colour
+
+
+else:
+
+    class IntColourEmbed(SimpleEmbed):
+        """Fallback embed mirroring SimpleEmbed when discord.Embed is unavailable."""
 
 class ResponseHandler:
     """Handle various response types from n8n webhooks."""
@@ -74,7 +158,7 @@ class ResponseHandler:
 
         except Exception as e:
             self.logger.error(f"Error handling response: {e}", exc_info=True)
-            await ctx.send("❌ Failed to process webhook response.")
+            await ctx.send(f"{BotEmoji.ERROR} Failed to process webhook response.")
 
     async def _send_text(self, ctx, text: str):
         """Send simple text message."""
@@ -107,60 +191,61 @@ class ResponseHandler:
         }
         """
         try:
-            embed = discord.Embed()
+            embed = IntColourEmbed()
 
             # Set title
-            if "title" in embed_data:
-                embed.title = embed_data["title"]
+            if 'title' in embed_data:
+                embed.title = embed_data['title']
 
             # Set description
-            if "description" in embed_data:
-                embed.description = embed_data["description"]
+            if 'description' in embed_data:
+                embed.description = embed_data['description']
 
             # Set color
-            if "color" in embed_data:
-                # Handle both int and hex string
-                color = embed_data["color"]
+            if 'color' in embed_data:
+                color = embed_data['color']
                 if isinstance(color, str):
-                    color = int(color.replace("#", ""), 16)
-                embed.color = color
+                    normalized = color.strip()
+                    if normalized.startswith('#'):
+                        normalized = normalized[1:]
+                    color = int(normalized, 16)
+                embed.colour = color
 
             # Add fields
-            if "fields" in embed_data:
-                for field in embed_data["fields"]:
+            if 'fields' in embed_data:
+                for field in embed_data['fields']:
                     embed.add_field(
-                        name=field.get("name", "Field"),
-                        value=field.get("value", "No value"),
-                        inline=field.get("inline", False)
+                        name=field.get('name', 'Field'),
+                        value=field.get('value', 'No value'),
+                        inline=field.get('inline', False)
                     )
 
             # Set image
-            if "image" in embed_data:
-                embed.set_image(url=embed_data["image"])
+            if 'image' in embed_data:
+                embed.set_image(url=embed_data['image'])
 
             # Set thumbnail
-            if "thumbnail" in embed_data:
-                embed.set_thumbnail(url=embed_data["thumbnail"])
+            if 'thumbnail' in embed_data:
+                embed.set_thumbnail(url=embed_data['thumbnail'])
 
             # Set footer
-            if "footer" in embed_data:
-                embed.set_footer(text=embed_data["footer"])
+            if 'footer' in embed_data:
+                embed.set_footer(text=embed_data['footer'])
 
             # Set author
-            if "author" in embed_data:
-                author = embed_data["author"]
+            if 'author' in embed_data:
+                author = embed_data['author']
                 embed.set_author(
-                    name=author.get("name", "Author"),
-                    icon_url=author.get("icon_url"),
-                    url=author.get("url")
+                    name=author.get('name', 'Author'),
+                    icon_url=author.get('icon_url'),
+                    url=author.get('url')
                 )
 
             # Set timestamp
-            if "timestamp" in embed_data:
-                # Discord.py handles ISO format timestamps
+            if 'timestamp' in embed_data:
                 from datetime import datetime
-                if isinstance(embed_data["timestamp"], str):
-                    embed.timestamp = datetime.fromisoformat(embed_data["timestamp"].replace("Z", "+00:00"))
+                if isinstance(embed_data['timestamp'], str):
+                    embed.timestamp = datetime.fromisoformat(embed_data['timestamp'].replace('Z', '+00:00'))
 
             await ctx.send(embed=embed)
 
@@ -197,27 +282,29 @@ class ResponseHandler:
             description = file_data.get("description", "")
 
             if not url:
-                await ctx.send("❌ No file URL provided.")
+                await ctx.send(f"{BotEmoji.ERROR} No file URL provided.")
                 return
 
             # Download the file
             response = requests.get(url, timeout=30)
             response.raise_for_status()
 
-            # Create Discord file
-            file = discord.File(
-                fp=response.content,
-                filename=filename
-            )
+            # Create Discord file buffer
+            file_buffer = BytesIO(response.content)
+            file_buffer.seek(0)
+            file = discord.File(fp=file_buffer, filename=filename)
 
-            await ctx.send(content=description if description else None, file=file)
+            send_kwargs = {"file": file}
+            if description:
+                send_kwargs["content"] = description
+            await ctx.send(**send_kwargs)
 
         except requests.RequestException as e:
             self.logger.error(f"Error downloading file: {e}")
-            await ctx.send(f"❌ Failed to download file from webhook.")
+            await ctx.send(f"{BotEmoji.ERROR} Failed to download file from webhook.")
         except Exception as e:
             self.logger.error(f"Error sending file: {e}", exc_info=True)
-            await ctx.send("❌ Failed to send file attachment.")
+            await ctx.send(f"{BotEmoji.ERROR} Failed to send file attachment.")
 
     def parse_json_response(self, response_text: str) -> Union[Dict, str]:
         """
@@ -252,12 +339,12 @@ class ResponseHandler:
             command_name: Command that caused the error
         """
         error_messages = {
-            "timeout": "⏰ Request timed out. The operation took too long to complete.",
-            "connection": "🔌 Unable to connect to the service. Please try again later.",
-            "validation": "❌ Invalid input. Please check your parameters.",
-            "not_found": "🔍 Resource not found. Please check your request.",
-            "server_error": "🔥 Server error occurred. Please try again later.",
-            "unknown": "❌ An unexpected error occurred."
+            "timeout": f"{BotEmoji.TIMEOUT} Request timeout. The operation took too long to complete.",
+            "connection": f"{BotEmoji.DISCONNECT} Unable to connect to the service. Please try again later.",
+            "validation": f"{BotEmoji.ERROR} Invalid input. Please check your parameters.",
+            "not_found": f"{BotEmoji.WARNING} Resource not found. Please check your request.",
+            "server_error": f"{BotEmoji.WARNING} Server error occurred. Please try again later.",
+            "unknown": f"{BotEmoji.ERROR} An unexpected error occurred."
         }
 
         message = error_messages.get(error_type, error_messages["unknown"])
@@ -273,7 +360,7 @@ class ResponseHandler:
     async def send_success_response(
         self,
         ctx,
-        message: str = "✅ Command executed successfully!",
+        message: str = f"{BotEmoji.SUCCESS} Command executed successfully!",
         details: Dict[str, Any] = None
     ):
         """
@@ -286,7 +373,7 @@ class ResponseHandler:
         """
         if details:
             embed = discord.Embed(
-                title="✅ Success",
+                title=f"{BotEmoji.SUCCESS} Success",
                 description=message,
                 color=0x00ff00
             )

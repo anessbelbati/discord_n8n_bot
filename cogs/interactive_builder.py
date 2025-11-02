@@ -9,8 +9,9 @@ import logging
 from pathlib import Path
 
 from bot.modal_forms import CommandTypeSelectView
-from bot.validators import InputValidator
+from bot.validators import InputValidator, ValidationError
 from bot.utils import generate_code_from_template
+from bot.permission_hooks import check_command_permissions
 
 
 class InteractiveBuilder(commands.Cog):
@@ -20,8 +21,8 @@ class InteractiveBuilder(commands.Cog):
         self.bot = bot
         self.logger = logging.getLogger(__name__)
 
-    # @commands.command(name="buildcommand")
-    @commands.has_permissions(administrator=True)
+    @commands.command(name="buildcommand")
+    @check_command_permissions()
     async def build_command(self, ctx):
         """
         🎨 Interactive command builder with Discord UI.
@@ -101,43 +102,54 @@ class InteractiveBuilder(commands.Cog):
             data: Data from the modal form
         """
         try:
-            command_name = data["command_name"].strip().lower()
+            raw_name = data["command_name"].strip()
             description = data["description"].strip()
-            webhook_endpoint = data["webhook_endpoint"].strip()
+            raw_webhook = data["webhook_endpoint"].strip()
 
-            # Validate command name
-            is_valid, error_msg = InputValidator.validate_command_name(command_name)
-            if not is_valid:
-                await ctx.send(f"❌ Invalid command name: {error_msg}")
+            try:
+                command_name = InputValidator.validate_command_name(raw_name.lower())
+            except ValidationError as exc:
+                await ctx.send(f"? Invalid command name: {exc.message}")
                 return
 
-            # Validate webhook URL
-            is_valid, error_msg = InputValidator.validate_webhook_url(webhook_endpoint)
-            if not is_valid:
-                await ctx.send(f"❌ Invalid webhook URL: {error_msg}")
-                return
-
-            # Check if command already exists
             cog_file = Path(f"cogs/{command_name}.py")
             if cog_file.exists():
-                await ctx.send(f"❌ Command `{command_name}` already exists!")
+                await ctx.send(f"? Command {command_name} already exists!")
                 return
 
-            # Generate command based on type
-            if command_type == "simple":
-                await self._create_simple_command(ctx, data)
-            elif command_type == "single_param":
-                await self._create_single_param_command(ctx, data)
-            elif command_type == "multi_param":
-                await self._create_multi_param_command(ctx, data)
-            elif command_type == "file_upload":
-                await self._create_file_upload_command(ctx, data)
-            elif command_type == "async_command":
-                await self._create_async_command(ctx, data)
-            else:
-                await ctx.send(f"❌ Unknown command type: {command_type}")
+            try:
+                webhook_endpoint = InputValidator.validate_webhook_url(raw_webhook)
+            except ValidationError as exc:
+                await ctx.send(f"? Invalid webhook URL: {exc.message}")
+                return
 
-        except Exception as e:
+            sanitized_data = data.copy()
+            sanitized_data.update({
+                "command_name": command_name,
+                "description": description,
+                "webhook_endpoint": webhook_endpoint,
+            })
+
+            if command_type == "simple":
+                await self._create_simple_command(ctx, sanitized_data)
+            elif command_type == "single_param":
+                await self._create_single_param_command(ctx, sanitized_data)
+            elif command_type == "multi_param":
+                await self._create_multi_param_command(ctx, sanitized_data)
+            elif command_type == "file_upload":
+                await self._create_file_upload_command(ctx, sanitized_data)
+            elif command_type == "async_command":
+                await self._create_async_command(ctx, sanitized_data)
+            else:
+                await ctx.send(f"? Unknown command type: {command_type}")
+
+        except Exception as exc:
+            self.logger.error("Error creating command from modal: %s", exc, exc_info=True)
+            await ctx.send(f"? Failed to create command: {exc}")
+
+            self.logger.error("Error creating command from modal: %s", exc, exc_info=True)
+            await ctx.send(f"? Failed to create command: {exc}")
+
             self.logger.error(f"Error creating command from modal: {e}", exc_info=True)
             await ctx.send(f"❌ Failed to create command: {str(e)}")
 

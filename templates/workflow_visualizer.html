@@ -138,18 +138,15 @@
             align-items: center;
             min-height: 500px;
             position: relative;
-            transform-origin: center center;
-            transition: transform 0.3s ease;
         }
 
         #workflow-graph {
-            width: 100%;
-            height: 100%;
+            display: inline-block;
         }
 
         #workflow-graph svg {
-            max-width: 100%;
-            height: auto;
+            width: 100%;
+            height: 100%;
         }
 
         .stats-panel {
@@ -341,9 +338,15 @@
         // Workflow data injected from Python
         const workflowData = {{WORKFLOW_DATA}};
         
+        let baseZoom = 1;
         let currentZoom = 1;
+        let svgBounds = { width: 0, height: 0 };
         const canvas = document.getElementById('canvas');
+        const canvasWrapper = document.querySelector('.canvas-wrapper');
         const graphContainer = document.getElementById('workflow-graph');
+        const MAX_ZOOM_MULTIPLIER = 4;
+        const MIN_ZOOM_MULTIPLIER = 0.25;
+        const ZOOM_STEP_RATIO = 0.25;
 
         // Generate DOT language graph
         function generateDOT(data) {
@@ -447,15 +450,32 @@
                 const viz = new Viz();
                 const dot = generateDOT(workflowData);
                 const svg = await viz.renderSVGElement(dot);
-                
+
                 // Clear loading and add graph
                 document.querySelector('.loading').style.display = 'none';
                 graphContainer.innerHTML = '';
                 graphContainer.appendChild(svg);
 
+                const bbox = svg.getBBox();
+                svgBounds = {
+                    width: bbox.width || 1,
+                    height: bbox.height || 1
+                };
+                const viewBoxX = Number.isFinite(bbox.x) ? bbox.x : 0;
+                const viewBoxY = Number.isFinite(bbox.y) ? bbox.y : 0;
+                svg.setAttribute('viewBox', `${viewBoxX} ${viewBoxY} ${svgBounds.width} ${svgBounds.height}`);
+                svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = '100%';
+
+                baseZoom = 1;
+                updateScale(1);
+
                 // Add interactivity
                 addNodeInteractivity();
-                fitToScreen();
+                requestAnimationFrame(() => fitToScreen());
             } catch (error) {
                 console.error('Error rendering graph:', error);
                 graphContainer.innerHTML = '<div style="color: red; padding: 40px;">Error rendering graph. See console for details.</div>';
@@ -495,35 +515,72 @@
             tooltip.style.top = (e.pageY + 15) + 'px';
         }
 
+        function centerGraph() {
+            if (!canvasWrapper || !svgBounds.width || !svgBounds.height) {
+                return;
+            }
+
+            const graphWidth = svgBounds.width * currentZoom;
+            const graphHeight = svgBounds.height * currentZoom;
+
+            const offsetX = Math.max((graphWidth - canvasWrapper.clientWidth) / 2, 0);
+            const offsetY = Math.max((graphHeight - canvasWrapper.clientHeight) / 2, 0);
+
+            canvasWrapper.scrollLeft = offsetX;
+            canvasWrapper.scrollTop = offsetY;
+        }
+
+        function updateScale(scale) {
+            if (!svgBounds.width || !svgBounds.height) {
+                return;
+            }
+
+            const safeScale = Math.max(scale, 0.05);
+            currentZoom = safeScale;
+
+            const width = svgBounds.width * currentZoom;
+            const height = svgBounds.height * currentZoom;
+
+            graphContainer.style.width = `${width}px`;
+            graphContainer.style.height = `${height}px`;
+            centerGraph();
+        }
+
         function zoomIn() {
-            currentZoom = Math.min(currentZoom + 0.2, 3);
-            applyZoom();
+            const step = Math.max(baseZoom * ZOOM_STEP_RATIO, 0.1);
+            const maxZoom = baseZoom * MAX_ZOOM_MULTIPLIER;
+            const target = Math.min(currentZoom + step, maxZoom);
+            updateScale(target);
         }
 
         function zoomOut() {
-            currentZoom = Math.max(currentZoom - 0.2, 0.3);
-            applyZoom();
+            const step = Math.max(baseZoom * ZOOM_STEP_RATIO, 0.1);
+            const minZoom = baseZoom * MIN_ZOOM_MULTIPLIER;
+            const target = Math.max(currentZoom - step, minZoom);
+            updateScale(target);
         }
 
         function resetZoom() {
-            currentZoom = 1;
-            applyZoom();
-            canvas.scrollLeft = 0;
-            canvas.scrollTop = 0;
-        }
-
-        function applyZoom() {
-            canvas.style.transform = `scale(${currentZoom})`;
+            updateScale(baseZoom);
         }
 
         function fitToScreen() {
-            const svg = graphContainer.querySelector('svg');
-            if (svg) {
-                const containerWidth = canvas.offsetWidth - 60;
-                const svgWidth = svg.getBBox().width;
-                currentZoom = Math.min(containerWidth / svgWidth, 1);
-                applyZoom();
+            if (!svgBounds.width || !svgBounds.height) {
+                return;
             }
+
+            const padding = 60;
+            const wrapperWidth = canvasWrapper ? canvasWrapper.clientWidth : canvas.offsetWidth;
+            const wrapperHeight = canvasWrapper ? canvasWrapper.clientHeight : canvas.offsetHeight;
+            const availableWidth = Math.max(wrapperWidth - padding, 100);
+            const availableHeight = Math.max(wrapperHeight - padding, 100);
+
+            const widthRatio = availableWidth / svgBounds.width;
+            const heightRatio = availableHeight / svgBounds.height;
+            const nextZoom = Math.min(widthRatio, heightRatio, 1);
+
+            baseZoom = Number.isFinite(nextZoom) && nextZoom > 0 ? nextZoom : 1;
+            updateScale(baseZoom);
         }
 
         function exportSVG() {

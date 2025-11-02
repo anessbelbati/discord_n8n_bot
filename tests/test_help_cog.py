@@ -4,22 +4,6 @@ Tests help message formatting and command-specific help
 """
 
 import pytest
-from unittest.mock import Mock, MagicMock
-import sys
-
-# Mock discord before any imports
-discord_mock = MagicMock()
-discord_mock.Embed = Mock
-commands_mock = MagicMock()
-commands_mock.Cog = object
-commands_mock.command = lambda **kwargs: lambda func: func
-
-discord_mock.ext = MagicMock()
-discord_mock.ext.commands = commands_mock
-
-sys.modules['discord'] = discord_mock
-sys.modules['discord.ext'] = discord_mock.ext
-sys.modules['discord.ext.commands'] = commands_mock
 
 from bot.command_config import HelpText, CommandNames, get_admin_commands_help, get_basic_commands_help
 
@@ -78,7 +62,7 @@ class TestCommandNames:
     def test_admin_command_names(self):
         """Test that admin command names are defined."""
         assert CommandNames.ADD_COMMAND == "addcommand"
-        assert CommandNames.REMOVE_COMMAND == "removecommand"
+        assert CommandNames.REMOVE_COMMAND == "delete"
         assert CommandNames.LIST_COMMANDS == "commands"
         assert CommandNames.RELOAD == "reload"
 
@@ -112,7 +96,7 @@ class TestHelpTextFormatting:
         help_text = get_admin_commands_help()
         assert help_text is not None
         assert "addcommand" in help_text.lower()
-        assert "removecommand" in help_text.lower()
+        assert CommandNames.REMOVE_COMMAND in help_text.lower()
         assert "addfilecommand" in help_text.lower()
         assert "addasynccommand" in help_text.lower()
         assert "commands" in help_text.lower()
@@ -149,7 +133,7 @@ class TestHelpUsageText:
     def test_remove_command_usage(self):
         """Test remove command usage text."""
         assert HelpText.REMOVE_COMMAND_USAGE is not None
-        assert "removecommand" in HelpText.REMOVE_COMMAND_USAGE.lower()
+        assert CommandNames.REMOVE_COMMAND in HelpText.REMOVE_COMMAND_USAGE.lower()
 
     def test_file_command_usage(self):
         """Test file command usage text."""

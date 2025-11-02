@@ -122,7 +122,7 @@ class InputValidator:
 
 #### `admin.py` - Admin Commands
 - **Dynamic Command Creation**: `!addcommand`, `!addfilecommand`
-- **Command Management**: `!listcommands`, `!removecommand`, `!reload`
+- **Command Management**: `!listcommands`, `!delete`, `!reload`
 - **Backup System**: `!exportcommands`, `!cleanupbackups`
 - **Security**: Role-based access control, audit logging
 
@@ -288,7 +288,7 @@ examples/n8n-workflows.json # Example n8n workflows
 | `!addcommand` | Create simple command | `!addcommand weather https://n8n.example.com/webhook/weather` |
 | `!addfilecommand` | Create file upload command | `!addfilecommand convert https://n8n.example.com/webhook/convert format` |
 | `!listcommands` | List all custom commands | `!listcommands` |
-| `!removecommand` | Remove a command | `!removecommand weather` |
+| `!delete` | Remove a command | `!delete weather` |
 | `!reload` | Reload commands | `!reload weather` |
 | `!exportcommands` | Export command configs | `!exportcommands` |
 | `!cleanupbackups` | Clean old backups | `!cleanupbackups 30` |
@@ -475,7 +475,7 @@ services:
 - [ ] Create parameter command: `!addcommand invoice <url> invoice_id`
 - [ ] Create file command: `!addfilecommand convert <url> format`
 - [ ] List commands: `!listcommands`
-- [ ] Remove command: `!removecommand weather`
+- [ ] Remove command: `!delete weather`
 - [ ] Reload commands: `!reload`
 
 #### Security Testing

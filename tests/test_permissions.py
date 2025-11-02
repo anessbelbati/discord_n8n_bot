@@ -4,7 +4,7 @@ Tests for Permissions System
 
 import pytest
 import json
-from unittest.mock import AsyncMock, MagicMock, patch, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 from pathlib import Path
 import discord
 
@@ -27,7 +27,10 @@ class TestPermissionsManager:
     @pytest.fixture
     def mock_user(self):
         """Create a mock Discord user."""
-        user = MagicMock(spec=discord.Member)
+        member_spec = getattr(discord, "Member", None)
+        if member_spec is None or isinstance(member_spec, Mock):
+            member_spec = type("MemberStub", (), {})
+        user = MagicMock(spec=member_spec)
         user.id = 12345
         user.guild_permissions = MagicMock()
         user.guild_permissions.administrator = False
@@ -44,7 +47,10 @@ class TestPermissionsManager:
     @pytest.fixture
     def mock_channel(self):
         """Create a mock Discord channel."""
-        channel = MagicMock(spec=discord.TextChannel)
+        channel_spec = getattr(discord, "TextChannel", None)
+        if channel_spec is None or isinstance(channel_spec, Mock):
+            channel_spec = type("TextChannelStub", (), {})
+        channel = MagicMock(spec=channel_spec)
         channel.id = 99999
         return channel
 

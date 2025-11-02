@@ -94,19 +94,19 @@ The **Discord n8n Bot** is an enterprise-grade, modular automation platform that
 - 🌐 **n8n Integration** - Bidirectional webhook communication
 - 📁 **File Upload Support** - Handle attachments with all HTTP methods
 - 🔄 **Hot Reloading** - Update commands without restart
-- � **5 Template Types** - Simple, single-param, multi-param, file, async
+-  **5 Template Types** - Simple, single-param, multi-param, file, async
 
 ### Security & Access Control
 - 🔒 **SSRF Protection** - Webhook URL validation
 - 🛡️ **Permissions System** - Role/user/channel restrictions
 - 🔐 **Admin Controls** - Administrator-only commands
-- � **Audit Logging** - Track all command usage
+-  **Audit Logging** - Track all command usage
 
 ### Monitoring & Analytics
 - 📊 **Usage Tracking** - Command popularity and trends
 - 👥 **User Statistics** - Per-user command usage
 - 📈 **Performance Metrics** - Execution times and errors
-- � **Export/Import** - Backup analytics and permissions
+-  **Export/Import** - Backup analytics and permissions
 
 ### Production Ready
 - 🐳 **Docker Ready** - Full containerization support
@@ -199,7 +199,7 @@ docker-compose logs -f bot
 | `!addasynccommand` | **NEW** Create async command | `!addasynccommand <name> <webhook> [METHOD] [params...]` |
 | `!addfilecommand` | Create file upload command | `!addfilecommand <name> <webhook> [METHOD] [params...]` |
 | `!listcommands` | List all custom commands | `!listcommands` |
-| `!removecommand` | Remove a command | `!removecommand <name>` |
+| `!delete` | Remove a command | `!delete <name>` |
 | `!reload` | Reload commands | `!reload [cog_name]` |
 | `!exportcommands` | Export command configurations | `!exportcommands` |
 | `!cleanupbackups` | Clean old backups | `!cleanupbackups [days]` |

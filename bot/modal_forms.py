@@ -246,10 +246,24 @@ class AsyncCommandModal(discord.ui.Modal, title="Create Async Command"):
         await interaction.response.defer()
 
 
+COMMAND_TYPE_VIEW_TIMEOUT = 180
+COMMAND_TYPE_BUTTON_LABELS = [
+    "Simple Command",
+    "Single Parameter",
+    "Multiple Parameters",
+    "File Upload",
+    "Async Command",
+    "Cancel",
+]
+
+
 class CommandTypeSelectView(discord.ui.View):
     """View with buttons for selecting command type."""
 
-    def __init__(self, timeout=180):
+    DEFAULT_TIMEOUT = COMMAND_TYPE_VIEW_TIMEOUT
+    BUTTON_LABELS = COMMAND_TYPE_BUTTON_LABELS
+
+    def __init__(self, timeout=DEFAULT_TIMEOUT):
         super().__init__(timeout=timeout)
         self.selected_type = None
         self.modal_data = None

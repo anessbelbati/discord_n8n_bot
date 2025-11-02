@@ -3,23 +3,9 @@ Unit tests for examples cog
 Tests example commands and webhook integration patterns
 """
 
+from unittest.mock import AsyncMock, Mock
+
 import pytest
-from unittest.mock import AsyncMock, Mock, MagicMock, patch
-import sys
-
-# Mock discord before any imports
-discord_mock = MagicMock()
-discord_mock.Embed = Mock
-commands_mock = MagicMock()
-commands_mock.Cog = object
-commands_mock.command = lambda **kwargs: lambda func: func
-
-discord_mock.ext = MagicMock()
-discord_mock.ext.commands = commands_mock
-
-sys.modules['discord'] = discord_mock
-sys.modules['discord.ext'] = discord_mock.ext
-sys.modules['discord.ext.commands'] = commands_mock
 
 
 @pytest.fixture

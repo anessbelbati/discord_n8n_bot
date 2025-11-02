@@ -3,11 +3,13 @@ Input Validation Module
 Comprehensive validation for all user inputs to ensure security and prevent attacks.
 """
 
+import ipaddress
 import os
 import re
-import ipaddress
 from typing import List, Optional, Tuple
 from urllib.parse import urlparse
+
+from bot.command_config import CommandNames
 
 
 class ValidationError(Exception):
@@ -26,9 +28,22 @@ class InputValidator:
 
     # Reserved command names that cannot be used
     RESERVED_COMMANDS = {
-        "help", "ping", "reload", "restart", "shutdown", "exit",
-        "addcommand", "removecommand", "editcommand", "listcommands",
-        "admin", "config", "debug", "test", "status", "info"
+        "help",
+        "ping",
+        "reload",
+        "restart",
+        "shutdown",
+        "exit",
+        CommandNames.ADD_COMMAND,
+        CommandNames.REMOVE_COMMAND,
+        "editcommand",
+        "listcommands",
+        "admin",
+        "config",
+        "debug",
+        "test",
+        "status",
+        "info",
     }
 
     # Allowed characters in command names
@@ -320,7 +335,7 @@ class InputValidator:
         if command_count >= limit:
             raise ValidationError(
                 f"You have reached the maximum limit of {limit} custom commands. "
-                f"Use !removecommand to delete existing commands first.",
+                f"Use !{CommandNames.REMOVE_COMMAND} to delete existing commands first.",
                 "rate_limit"
             )
 

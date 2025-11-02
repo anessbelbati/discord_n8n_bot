@@ -94,10 +94,10 @@ class N8nSetupCog(commands.Cog):
         - Set `N8N_API_KEY` in your .env file (create in n8n Settings → API)
         
         Usage:
-            !setup_n8n
+            /n8n setup
         
         Example:
-            !setup_n8n
+            /n8n setup
             → Shows connection status
         """
         embed = discord.Embed(
@@ -144,7 +144,7 @@ class N8nSetupCog(commands.Cog):
         else:
             embed.description = "⚠️ n8n is not configured"
             embed.add_field(
-                name="� Setup Instructions",
+                name=" Setup Instructions",
                 value="Add these to your `.env` file:\n"
                       "```\n"
                       "N8N_BASE_URL=https://n8n.zelipt.me\n"
@@ -177,7 +177,7 @@ class N8nSetupCog(commands.Cog):
         Shows whether the bot is connected to n8n and basic statistics.
         
         Usage:
-            !n8n_status
+            /n8n status
         """
         if not hasattr(self.bot, 'n8n_client'):
             embed = discord.Embed(
@@ -188,7 +188,7 @@ class N8nSetupCog(commands.Cog):
             
             embed.add_field(
                 name="🔧 Setup Required",
-                value="Run `!setup_n8n` to configure your n8n connection.",
+                value="Run `/n8n setup` to configure your n8n connection.",
                 inline=False
             )
             
@@ -245,7 +245,7 @@ class N8nSetupCog(commands.Cog):
                 
                 embed.add_field(
                     name="🔄 Troubleshooting",
-                    value="• Run `!setup_n8n` to reconfigure\n"
+                    value="• Run `/n8n setup` to reconfigure\n"
                           "• Check n8n server is running\n"
                           "• Verify API key is still valid",
                     inline=False
@@ -269,14 +269,14 @@ class N8nSetupCog(commands.Cog):
         Shows all workflows from your n8n instance.
         
         Usage:
-            !n8n_workflows [page]
+            /n8n workflows [page]
         
         Example:
-            !n8n_workflows        → Show page 1
-            !n8n_workflows 2      → Show page 2
+            /n8n workflows        → Show page 1
+            /n8n workflows 2      → Show page 2
         """
         if not hasattr(self.bot, 'n8n_client'):
-            await ctx.send("❌ n8n not configured. Run `!setup_n8n` first.")
+            await ctx.send("❌ n8n not configured. Run `/n8n setup` first.")
             return
         
         try:
@@ -318,7 +318,7 @@ class N8nSetupCog(commands.Cog):
                     inline=False
                 )
             
-            embed.set_footer(text=f"Page {page}/{total_pages} • Use !n8n_workflows [page] to navigate")
+            embed.set_footer(text=f"Page {page}/{total_pages} • Use /n8n workflows [page] to navigate")
             
             await ctx.send(embed=embed)
             
@@ -781,8 +781,9 @@ class N8nSetupCog(commands.Cog):
                         icon_url="https://n8n.io/favicon.ico"
                     )
                 )
-            except:
-                pass  # Ignore if message was deleted
+            except Exception as e:
+                logger.warning(f"Failed to update loading message embed: {e}")
+                # Continue execution as this is not critical  # Ignore if message was deleted
 
             workflow_data = await self.bot.n8n_client.get_workflow(workflow)
 
@@ -811,8 +812,9 @@ class N8nSetupCog(commands.Cog):
                         icon_url="https://n8n.io/favicon.ico"
                     )
                 )
-            except:
-                pass
+            except Exception as e:
+                logger.warning(f"Failed to update loading message with workflow analysis: {e}")
+                # Continue execution as this is not critical
 
             workflow_name = workflow_data.get('name', 'Unnamed Workflow')
             nodes = workflow_data.get('nodes', [])
@@ -930,8 +932,9 @@ class N8nSetupCog(commands.Cog):
             # Delete loading message and send final result
             try:
                 await loading_msg.delete()
-            except:
-                pass
+            except Exception as e:
+                logger.debug(f"Failed to delete loading message (may have been already deleted): {e}")
+                # Continue execution as this is not critical
 
             await interaction.followup.send(embed=embed, view=view, ephemeral=True)
 

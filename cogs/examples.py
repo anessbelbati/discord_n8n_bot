@@ -1,14 +1,16 @@
-"""
+﻿"""
 Example Commands Cog
 Provides example commands to demonstrate n8n integration capabilities.
 """
 
 import discord
 import requests
+from contextlib import suppress
+from discord import app_commands
 from discord.ext import commands
 
 from bot.config import BotConfig
-from bot.command_config import CommandNames, BotEmoji
+from bot.command_config import CommandNames, BotEmoji, HelpText
 from bot.utils import format_webhook_payload, safe_send_webhook
 
 
@@ -21,52 +23,75 @@ class ExampleCommands(commands.Cog):
         self.bot = bot
         self.config = BotConfig()
 
-    @commands.command(name=CommandNames.PING)
+    async def cog_load(self):
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.PING)
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.INFO)
+
+        self.bot.tree.add_command(self.ping_slash)
+        self.bot.tree.add_command(self.info_slash)
+
+    async def cog_unload(self):
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.PING)
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.INFO)
+
     async def ping(self, ctx):
         """Check bot connection and response time."""
         latency = round(self.bot.latency * 1000)
         await ctx.send(f"{BotEmoji.SUCCESS} Pong! Latency: {latency}ms")
 
-    @commands.command(name=CommandNames.INFO)
     async def info(self, ctx):
         """Show detailed information about the bot."""
         embed = discord.Embed(
-            title="🤖 Discord n8n Bot Information",
+            title="ðŸ¤– Discord n8n Bot Information",
             color=0x00ff00
         )
 
-        embed.add_field(name="🔧 Version", value="1.0.0", inline=True)
-        embed.add_field(name="📊 Servers", value=str(len(self.bot.guilds)), inline=True)
-        embed.add_field(name="👥 Users", value=str(len(self.bot.users)), inline=True)
+        embed.add_field(name="ðŸ”§ Version", value="1.0.0", inline=True)
+        embed.add_field(name="ðŸ“Š Servers", value=str(len(self.bot.guilds)), inline=True)
+        embed.add_field(name="ðŸ‘¥ Users", value=str(len(self.bot.users)), inline=True)
 
         # Get custom commands count
         admin_cog = self.bot.get_cog("AdminCommands")
         custom_count = len(admin_cog.custom_commands) if admin_cog else 0
-        embed.add_field(name="🔧 Custom Commands", value=str(custom_count), inline=True)
+        embed.add_field(name="ðŸ”§ Custom Commands", value=str(custom_count), inline=True)
 
         embed.add_field(
-            name="🌐 n8n Instance",
+            name="ðŸŒ n8n Instance",
             value=self.config.N8N_BASE_URL or "Not configured",
             inline=False
         )
 
         embed.add_field(
-            name="⚙️ Features",
+            name="âš™ï¸ Features",
             value=(
-                "✅ Dynamic command creation\n"
-                "✅ File upload support\n"
-                "✅ Multi-parameter commands\n"
-                "✅ Webhook integration\n"
-                "✅ Admin management\n"
-                "✅ Backup & restore"
+                "âœ… Dynamic command creation\n"
+                "âœ… File upload support\n"
+                "âœ… Multi-parameter commands\n"
+                "âœ… Webhook integration\n"
+                "âœ… Admin management\n"
+                "âœ… Backup & restore"
             ),
             inline=False
         )
 
-        embed.set_footer(text="Use !help to see all available commands")
+        embed.set_footer(text="Use /help to see all available commands")
         await ctx.send(embed=embed)
 
-    @commands.command(name="weather")
+    @app_commands.command(name=CommandNames.PING, description=HelpText.PING_DESC)
+    async def ping_slash(self, interaction: discord.Interaction):
+        ctx = await commands.Context.from_interaction(interaction)
+        await self.ping(ctx)
+
+    @app_commands.command(name=CommandNames.INFO, description=HelpText.INFO_DESC)
+    async def info_slash(self, interaction: discord.Interaction):
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        ctx = await commands.Context.from_interaction(interaction)
+        await self.info(ctx)
+
     async def weather(self, ctx, location: str = None):
         """
         Example weather command that triggers an n8n workflow.
@@ -75,7 +100,7 @@ class ExampleCommands(commands.Cog):
         """
         location = location or "current location"
 
-        await ctx.send(f"🌤️ Getting weather information for {location}...")
+        await ctx.send(f"ðŸŒ¤ï¸ Getting weather information for {location}...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -89,9 +114,8 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if not success:
-            await ctx.send("❌ Weather service is currently unavailable. Please try again later.")
+            await ctx.send("âŒ Weather service is currently unavailable. Please try again later.")
 
-    @commands.command(name="time")
     async def time(self, ctx, timezone: str = None):
         """
         Example time command that triggers an n8n workflow.
@@ -100,7 +124,7 @@ class ExampleCommands(commands.Cog):
         """
         timezone = timezone or "UTC"
 
-        await ctx.send(f"🕐 Getting time information for {timezone}...")
+        await ctx.send(f"ðŸ• Getting time information for {timezone}...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -114,9 +138,8 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if not success:
-            await ctx.send("❌ Time service is currently unavailable. Please try again later.")
+            await ctx.send("âŒ Time service is currently unavailable. Please try again later.")
 
-    @commands.command(name="quote")
     async def quote(self, ctx, category: str = None):
         """
         Example quote command that triggers an n8n workflow.
@@ -125,7 +148,7 @@ class ExampleCommands(commands.Cog):
         """
         category = category or "random"
 
-        await ctx.send(f"💭 Getting a {category} quote...")
+        await ctx.send(f"ðŸ’­ Getting a {category} quote...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -139,9 +162,8 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if not success:
-            await ctx.send("❌ Quote service is currently unavailable. Please try again later.")
+            await ctx.send("âŒ Quote service is currently unavailable. Please try again later.")
 
-    @commands.command(name="calculate")
     async def calculate(self, ctx, expression: str):
         """
         Example calculator command that triggers an n8n workflow.
@@ -149,10 +171,10 @@ class ExampleCommands(commands.Cog):
         Usage: !calculate <expression>
         """
         if not expression:
-            await ctx.send("❌ Please provide a mathematical expression.")
+            await ctx.send("âŒ Please provide a mathematical expression.")
             return
 
-        await ctx.send(f"🧮 Calculating: `{expression}`...")
+        await ctx.send(f"ðŸ§® Calculating: `{expression}`...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -166,9 +188,8 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if not success:
-            await ctx.send("❌ Calculator service is currently unavailable. Please try again later.")
+            await ctx.send("âŒ Calculator service is currently unavailable. Please try again later.")
 
-    @commands.command(name="translate")
     async def translate(self, ctx, text: str, target_lang: str = "en"):
         """
         Example translation command that triggers an n8n workflow.
@@ -176,10 +197,10 @@ class ExampleCommands(commands.Cog):
         Usage: !translate <text> [target_language]
         """
         if not text:
-            await ctx.send("❌ Please provide text to translate.")
+            await ctx.send("âŒ Please provide text to translate.")
             return
 
-        await ctx.send(f"🌐 Translating to {target_lang.upper()}...")
+        await ctx.send(f"ðŸŒ Translating to {target_lang.upper()}...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -194,16 +215,15 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if not success:
-            await ctx.send("❌ Translation service is currently unavailable. Please try again later.")
+            await ctx.send("âŒ Translation service is currently unavailable. Please try again later.")
 
-    @commands.command(name="testwebhook")
     async def test_webhook(self, ctx):
         """
         Test webhook connectivity to n8n.
 
         Usage: !testwebhook
         """
-        await ctx.send("🔧 Testing webhook connectivity...")
+        await ctx.send("ðŸ”§ Testing webhook connectivity...")
 
         payload = format_webhook_payload(
             user_name=ctx.author.name,
@@ -218,27 +238,26 @@ class ExampleCommands(commands.Cog):
         success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
 
         if success:
-            await ctx.send("✅ Webhook test successful! n8n is reachable.")
+            await ctx.send("âœ… Webhook test successful! n8n is reachable.")
         else:
             await ctx.send(
-                "❌ Webhook test failed. Please check:\n"
-                "• n8n instance is running\n"
-                "• N8N_BASE_URL is correct\n"
-                "• Webhook endpoint exists in n8n"
+                "âŒ Webhook test failed. Please check:\n"
+                "â€¢ n8n instance is running\n"
+                "â€¢ N8N_BASE_URL is correct\n"
+                "â€¢ Webhook endpoint exists in n8n"
             )
 
-    @commands.command(name="examples")
     async def show_examples(self, ctx):
         """Show example n8n workflow configurations."""
         embed = discord.Embed(
-            title="📚 Example n8n Workflows",
+            title="ðŸ“š Example n8n Workflows",
             description="Here are some example n8n workflow configurations for common use cases:",
             color=0x00ff00
         )
 
         # Weather example
         embed.add_field(
-            name="🌤️ Weather Workflow",
+            name="ðŸŒ¤ï¸ Weather Workflow",
             value=(
                 "**Trigger:** Discord Trigger (Bot)\n"
                 "**Nodes:**\n"
@@ -259,7 +278,7 @@ class ExampleCommands(commands.Cog):
 
         # File processing example
         embed.add_field(
-            name="📁 File Processing Workflow",
+            name="ðŸ“ File Processing Workflow",
             value=(
                 "**Trigger:** Discord Trigger (Bot)\n"
                 "**Nodes:**\n"
@@ -283,7 +302,7 @@ class ExampleCommands(commands.Cog):
 
         # Multi-parameter example
         embed.add_field(
-            name="📊 Report Generation Workflow",
+            name="ðŸ“Š Report Generation Workflow",
             value=(
                 "**Trigger:** Discord Trigger (Bot)\n"
                 "**Nodes:**\n"
@@ -304,10 +323,12 @@ class ExampleCommands(commands.Cog):
             inline=False
         )
 
-        embed.set_footer(text="Use !addcommand to create commands for these workflows")
+        embed.set_footer(text="Use /commands addcommand to create commands for these workflows")
         await ctx.send(embed=embed)
 
 
 async def setup(bot):
     """Setup function for the example commands cog."""
     await bot.add_cog(ExampleCommands(bot))
+
+

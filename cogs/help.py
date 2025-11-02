@@ -4,6 +4,10 @@ Provides comprehensive help information for all bot commands.
 """
 
 import discord
+from contextlib import suppress
+from typing import Optional
+
+from discord import app_commands
 from discord.ext import commands
 
 from bot.config import BotConfig
@@ -15,12 +19,27 @@ class HelpSystem(commands.Cog):
         self.bot = bot
         self.config = BotConfig()
 
-    @commands.command(name=CommandNames.HELP)
+    async def cog_load(self):
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.HELP)
+        self.bot.tree.add_command(self.help_slash)
+
+    async def cog_unload(self):
+        with suppress(KeyError):
+            self.bot.tree.remove_command(CommandNames.HELP)
+
     async def help_command(self, ctx, command_name: str = None):
         if command_name:
             await self._show_command_help(ctx, command_name)
         else:
             await self._show_main_help(ctx)
+
+    @app_commands.command(name=CommandNames.HELP, description="Show help for a specific command or the full overview.")
+    @app_commands.describe(command_name="Optional command name to get detailed help for.")
+    async def help_slash(self, interaction: discord.Interaction, command_name: Optional[str] = None):
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        ctx = await commands.Context.from_interaction(interaction)
+        await self.help_command(ctx, command_name)
 
     async def _show_main_help(self, ctx):
         embed = discord.Embed(
@@ -36,7 +55,11 @@ class HelpSystem(commands.Cog):
             commands_list = "\n".join([f"!{cmd}" for cmd in sorted(custom_commands.keys())])
             embed.add_field(name=HelpText.CATEGORY_CUSTOM, value=f"Available: {len(custom_commands)} commands\n{commands_list}", inline=False)
         else:
-            embed.add_field(name=HelpText.CATEGORY_CUSTOM, value="No custom commands created yet. Use !addcommand to create one.", inline=False)
+            embed.add_field(
+                name=HelpText.CATEGORY_CUSTOM,
+                value="No custom commands created yet. Use `/commands addcommand` to create one.",
+                inline=False,
+            )
 
         embed.add_field(name=HelpText.CATEGORY_ADMIN, value=get_admin_commands_help(), inline=False)
         embed.add_field(name=HelpText.CATEGORY_EXAMPLES, value=HelpText.EXAMPLES, inline=False)
@@ -57,7 +80,7 @@ class HelpSystem(commands.Cog):
             await self._show_custom_command_help(ctx, command_name)
             return
 
-        await ctx.send(f"{BotEmoji.ERROR} Command {command_name} not found. Use !{CommandNames.HELP} to see all available commands.")
+        await ctx.send(f"{BotEmoji.ERROR} Command {command_name} not found. Use /{CommandNames.HELP} to see all available commands.")
 
     def _get_builtin_command_help(self, command_name: str):
         builtin_commands = {
@@ -71,7 +94,7 @@ class HelpSystem(commands.Cog):
             return None
 
         cmd_info = builtin_commands[command_name]
-        embed = discord.Embed(title=f"{BotEmoji.INFO} Command Help: !{cmd_info['name']}", description=cmd_info["description"], color=0x00ff00)
+        embed = discord.Embed(title=f"{BotEmoji.INFO} Command Help: /{cmd_info['name']}", description=cmd_info["description"], color=0x00ff00)
         embed.add_field(name="Usage", value=f"{cmd_info['usage']}", inline=False)
         return embed
 

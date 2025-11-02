@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `!addcommand` - Create simple custom commands
   - `!addfilecommand` - Create file upload commands
   - `!listcommands` - Display all custom commands
-  - `!removecommand` - Remove custom commands
+  - `!delete` - Remove custom commands
   - `!reload` - Hot-reload commands without restart
   - `!exportcommands` - Export command configurations
   - `!cleanupbackups` - Manage backup files

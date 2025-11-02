@@ -60,30 +60,39 @@ class PermissionsManager:
     def check_permission(
         self,
         command_name: str,
-        user: discord.Member,
-        channel: discord.TextChannel
+        user: discord.abc.User,
+        channel: discord.abc.Messageable
     ) -> tuple[bool, Optional[str]]:
         """
         Check if user has permission to use command.
 
         Args:
             command_name: Name of the command
-            user: Discord member
-            channel: Discord channel
+            user: Discord member (guild) or user (DM)
+            channel: Discord channel or DM
 
         Returns:
             Tuple of (has_permission, reason)
         """
+        # Debug logging
+        self.logger.info(f"Checking permission for command '{command_name}' for user {user.id}")
+        
         # Check command-specific permissions first
-        if command_name in self.permissions.get("commands", {}):
-            cmd_perms = self.permissions["commands"][command_name]
-            has_perm, reason = self._check_permissions_dict(cmd_perms, user, channel)
+        cmd_perms = self.permissions.get("commands", {}).get(command_name)
+        self.logger.info(f"Command-specific permissions for '{command_name}': {cmd_perms}")
+        if cmd_perms is not None:
+            has_perm, reason, explicit_allow = self._check_permissions_dict(cmd_perms, user, channel)
+            self.logger.info(f"Command-specific check result: has_perm={has_perm}, reason={reason}, explicit_allow={explicit_allow}")
             if not has_perm:
                 return False, reason
+            if explicit_allow:
+                return True, None
 
         # Check global permissions
         global_perms = self.permissions.get("global", {})
-        has_perm, reason = self._check_permissions_dict(global_perms, user, channel)
+        self.logger.info(f"Global permissions: {global_perms}")
+        has_perm, reason, _ = self._check_permissions_dict(global_perms, user, channel)
+        self.logger.info(f"Global check result: has_perm={has_perm}, reason={reason}")
         if not has_perm:
             return False, reason
 
@@ -92,47 +101,67 @@ class PermissionsManager:
     def _check_permissions_dict(
         self,
         perms: Dict,
-        user: discord.Member,
-        channel: discord.TextChannel
-    ) -> tuple[bool, Optional[str]]:
-        """Check permissions from a permissions dictionary."""
+        user: discord.abc.User,
+        channel: discord.abc.Messageable
+    ) -> tuple[bool, Optional[str], bool]:
+        """Check permissions from a permissions dictionary.
+
+        Returns:
+            Tuple of (has_permission, reason, explicit_allow) where explicit_allow
+            indicates the user matched an allow rule that should override global
+            restrictions.
+        """
+        explicit_allow = False
+
         # Admin only check
         if perms.get("admin_only", False):
+            if not getattr(user, "guild_permissions", None):
+                return False, "This command is admin-only", False
             if not user.guild_permissions.administrator:
-                return False, "This command is admin-only"
+                return False, "This command is admin-only", False
 
         # Denied users check (highest priority)
         denied_users = perms.get("denied_users", [])
         if str(user.id) in denied_users:
-            return False, "You are denied access to this command"
+            return False, "You are denied access to this command", False
 
         # Denied roles check
         denied_roles = perms.get("denied_roles", [])
-        user_role_ids = [str(role.id) for role in user.roles]
+        if hasattr(user, "roles"):
+            user_role_ids = [str(role.id) for role in user.roles]
+        else:
+            user_role_ids = []
         if any(role_id in denied_roles for role_id in user_role_ids):
-            return False, "Your role is denied access to this command"
+            return False, "Your role is denied access to this command", False
 
         # Denied channels check
         denied_channels = perms.get("denied_channels", [])
-        if str(channel.id) in denied_channels:
-            return False, "This command cannot be used in this channel"
+        if str(getattr(channel, "id", "")) in denied_channels:
+            return False, "This command cannot be used in this channel", False
 
         # Allowed users check
         allowed_users = perms.get("allowed_users", [])
         if allowed_users and str(user.id) not in allowed_users:
-            return False, "You don't have permission to use this command"
+            return False, "You don't have permission to use this command", False
+        if allowed_users and str(user.id) in allowed_users:
+            explicit_allow = True
 
         # Allowed roles check
         allowed_roles = perms.get("allowed_roles", [])
         if allowed_roles and not any(role_id in allowed_roles for role_id in user_role_ids):
-            return False, "Your role doesn't have permission to use this command"
+            return False, "Your role doesn't have permission to use this command", False
+        if allowed_roles and any(role_id in allowed_roles for role_id in user_role_ids):
+            explicit_allow = True
 
         # Allowed channels check
         allowed_channels = perms.get("allowed_channels", [])
-        if allowed_channels and str(channel.id) not in allowed_channels:
-            return False, "This command can only be used in specific channels"
+        channel_id = str(getattr(channel, "id", ""))
+        if allowed_channels and channel_id not in allowed_channels:
+            return False, "This command can only be used in specific channels", False
+        if allowed_channels and channel_id in allowed_channels:
+            explicit_allow = True
 
-        return True, None
+        return True, None, explicit_allow
 
     def set_command_permission(
         self,

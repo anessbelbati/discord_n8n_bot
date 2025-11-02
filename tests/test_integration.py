@@ -3,35 +3,12 @@ Integration tests for Discord bot commands
 Tests command execution flow with validation logic
 """
 
-import pytest
 import asyncio
-from unittest.mock import AsyncMock, Mock, patch, MagicMock
-from pathlib import Path
 import json
-import sys
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
 
-# Mock discord before any imports
-discord_mock = MagicMock()
-discord_mock.Embed = Mock
-discord_mock.Activity = Mock
-discord_mock.ActivityType = Mock()
-discord_mock.ActivityType.watching = "watching"
-discord_mock.Intents = Mock()
-discord_mock.Intents.default = Mock(return_value=Mock())
-discord_mock.errors = MagicMock()
-
-commands_mock = MagicMock()
-commands_mock.Bot = Mock
-commands_mock.Cog = object
-commands_mock.command = lambda **kwargs: lambda func: func
-commands_mock.MissingPermissions = Exception
-
-discord_mock.ext = MagicMock()
-discord_mock.ext.commands = commands_mock
-
-sys.modules['discord'] = discord_mock
-sys.modules['discord.ext'] = discord_mock.ext
-sys.modules['discord.ext.commands'] = commands_mock
+import pytest
 
 from bot.config import BotConfig
 from bot.validators import InputValidator, ValidationError

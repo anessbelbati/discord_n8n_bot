@@ -257,8 +257,9 @@ class WorkflowView(ui.View):
             # Delete loading message
             try:
                 await loading_msg.delete()
-            except:
-                pass
+            except Exception as e:
+                logger.debug(f"Failed to delete loading message (may have been already deleted): {e}")
+                # Continue execution as this is not critical
 
             # Send with file if available
             if file:

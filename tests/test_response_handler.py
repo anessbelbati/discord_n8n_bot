@@ -7,6 +7,7 @@ import pytest
 import discord
 from unittest.mock import AsyncMock, Mock, patch
 from bot.response_handler import ResponseHandler
+from bot.command_config import BotEmoji
 
 
 class TestResponseHandler:
@@ -191,7 +192,7 @@ class TestResponseHandler:
             # Should send error message
             assert mock_ctx.send.called
             error_msg = mock_ctx.send.call_args[0][0]
-            assert "❌" in error_msg
+            assert BotEmoji.ERROR in error_msg
 
     @pytest.mark.asyncio
     async def test_file_missing_url(self, handler, mock_ctx):
@@ -233,7 +234,7 @@ class TestResponseHandler:
         
         assert mock_ctx.send.called
         error_msg = mock_ctx.send.call_args[0][0]
-        assert "⏰" in error_msg
+        assert BotEmoji.TIMEOUT in error_msg
         assert "timeout" in error_msg.lower()
 
     @pytest.mark.asyncio
@@ -247,7 +248,7 @@ class TestResponseHandler:
         
         assert mock_ctx.send.called
         error_msg = mock_ctx.send.call_args[0][0]
-        assert "🔌" in error_msg
+        assert BotEmoji.DISCONNECT in error_msg
 
     @pytest.mark.asyncio
     async def test_send_validation_error(self, handler, mock_ctx):
@@ -261,7 +262,7 @@ class TestResponseHandler:
         
         assert mock_ctx.send.called
         error_msg = mock_ctx.send.call_args[0][0]
-        assert "❌" in error_msg
+        assert BotEmoji.ERROR in error_msg
         assert "Invalid parameter" in error_msg
 
     @pytest.mark.asyncio
@@ -274,7 +275,7 @@ class TestResponseHandler:
         
         assert mock_ctx.send.called
         error_msg = mock_ctx.send.call_args[0][0]
-        assert "❌" in error_msg
+        assert BotEmoji.ERROR in error_msg
 
     # ===== Success Response Tests =====
 
