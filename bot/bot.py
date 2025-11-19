@@ -3,18 +3,21 @@ Discord n8n Bot - Core Module
 Main entry point for the modular Discord bot with dynamic command creation.
 """
 
-import discord
+import asyncio
 import os
 import sys
-from discord.ext import commands
 from pathlib import Path
+
+import discord
+from discord.ext import commands
 
 # Add the bot directory to Python path for imports
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from config import BotConfig
 from command_config import BotSettings
-from utils import setup_logging
+from config import BotConfig
+from enhanced_logging import setup_enhanced_logging
+from health_check import HealthCheckManager
 
 
 class DiscordN8nBot(commands.Bot):
@@ -35,11 +38,19 @@ class DiscordN8nBot(commands.Bot):
         super().__init__(
             command_prefix=self.config.COMMAND_PREFIX,
             intents=intents,
-            help_command=None  # We'll use our own help system
+            help_command=None,  # We'll use our own help system
         )
 
-        # Set up logging
-        self.logger = setup_logging(self.config.LOG_LEVEL)
+        # Set up enhanced logging
+        self.logger = setup_enhanced_logging(
+            log_level=self.config.LOG_LEVEL,
+            enable_rotation=True,
+            structured_console=False,
+            structured_file=True,
+        )
+
+        # Set up health check manager
+        self.health_manager = HealthCheckManager(self)
 
         # Bot state
         self.custom_commands = {}
@@ -55,6 +66,11 @@ class DiscordN8nBot(commands.Bot):
         # Set up error handlers
         self.tree.on_error = self.on_tree_error
         self.on_command_error = self.on_command_error_generic
+
+        # Start health check server
+        health_host = os.getenv("HEALTH_CHECK_HOST", "0.0.0.0")
+        health_port = int(os.getenv("HEALTH_CHECK_PORT", "8080"))
+        await self.health_manager.start_health_server(health_host, health_port)
 
     async def load_cogs(self):
         """Auto-discover and load all cogs from the cogs directory."""
@@ -86,11 +102,14 @@ class DiscordN8nBot(commands.Bot):
         self.logger.info(f"🔗 Logged in as {self.user.id}")
         self.logger.info(f"📊 Connected to {len(self.guilds)} servers")
 
+        # Mark health server as ready
+        if self.health_manager.health_server:
+            self.health_manager.health_server.set_ready(True)
+
         # Set bot status - customizable from command_config.py
         await self.change_presence(
             activity=discord.Activity(
-                type=discord.ActivityType.watching,
-                name=BotSettings.STATUS_MESSAGE
+                type=discord.ActivityType.watching, name=BotSettings.STATUS_MESSAGE
             )
         )
 
@@ -100,18 +119,15 @@ class DiscordN8nBot(commands.Bot):
 
         if isinstance(error, discord.app_commands.errors.MissingPermissions):
             await interaction.response.send_message(
-                "❌ You don't have permission to use this command.",
-                ephemeral=True
+                "❌ You don't have permission to use this command.", ephemeral=True
             )
         elif isinstance(error, discord.app_commands.errors.CommandNotFound):
             await interaction.response.send_message(
-                "❌ Command not found.",
-                ephemeral=True
+                "❌ Command not found.", ephemeral=True
             )
         else:
             await interaction.response.send_message(
-                "❌ An error occurred while executing this command.",
-                ephemeral=True
+                "❌ An error occurred while executing this command.", ephemeral=True
             )
 
     async def on_command_error_generic(self, ctx, error):
@@ -119,7 +135,9 @@ class DiscordN8nBot(commands.Bot):
         self.logger.error(f"Command error: {error}")
 
         if isinstance(error, commands.errors.CommandNotFound):
-            await ctx.send("❌ Command not found. Use `!help` to see available commands.")
+            await ctx.send(
+                "❌ Command not found. Use `!help` to see available commands."
+            )
         elif isinstance(error, commands.errors.MissingPermissions):
             await ctx.send("❌ You don't have permission to use this command.")
         elif isinstance(error, commands.errors.MissingRequiredArgument):
@@ -145,6 +163,17 @@ class DiscordN8nBot(commands.Bot):
         user_roles = {role.id for role in user.roles}
         return bool(user_roles & self.config.ADMIN_ROLE_IDS)
 
+    async def close(self):
+        """Clean shutdown of the bot."""
+        self.logger.info("Shutting down bot...")
+
+        # Stop health check server
+        if self.health_manager:
+            await self.health_manager.stop_health_server()
+
+        # Close Discord connection
+        await super().close()
+
     async def run_async(self):
         """Start the bot with error handling (async)."""
         try:
@@ -165,4 +194,5 @@ async def main():
 
 if __name__ == "__main__":
     import asyncio
+
     asyncio.run(main())

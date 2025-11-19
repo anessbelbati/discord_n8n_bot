@@ -27,10 +27,17 @@ services:
       - bot-network
     ports:
       - "5678:5678"  # Debug port if using debugger
+      - "8080:8080"  # Health check port
     environment:
       - DEV_MODE=true
       - LOG_LEVEL=DEBUG
       - ALLOW_LOCAL_WEBHOOKS=true
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     command: python -m bot.bot  # Use module import for better reloading
 
   # Optional: n8n for local development

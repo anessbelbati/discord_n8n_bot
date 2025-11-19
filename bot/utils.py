@@ -297,15 +297,21 @@ def create_embed(title: str, description: str = "", color: int = 0x00ff00, **kwa
 def log_admin_action(user_id: int, username: str, action: str, details: str = ""):
     """
     Log an admin action for audit purposes.
-
+    
     Args:
         user_id: Discord user ID
         username: Discord username
         action: Action performed
         details: Additional details
     """
-    logger = logging.getLogger("admin_audit")
-    logger.info(f"Admin Action - User: {username} ({user_id}), Action: {action}, Details: {details}")
+    try:
+        from enhanced_logging import log_admin_action as enhanced_log_admin_action
+        # Use enhanced logging if available
+        enhanced_log_admin_action(action, user_id, username, details)
+    except ImportError:
+        # Fallback to basic logging
+        logger = logging.getLogger("admin_audit")
+        logger.info(f"Admin Action - User: {username} ({user_id}), Action: {action}, Details: {details}")
 
 
 def handle_exception(exc: Exception, context: str = "") -> str:

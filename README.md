@@ -15,7 +15,8 @@ A modular, secure, open-source Discord bot that allows non-technical users to cr
 - 🔒 **Security-First Design** - Input validation, SSRF protection, access control
 - 📊 **Admin Management** - Complete command lifecycle management
 - 🐳 **Docker Ready** - Production-ready containerization
-- 📝 **Comprehensive Logging** - Audit trails and monitoring
+- 📝 **Enhanced Logging** - Structured logs with rotation and contextual metadata
+- 🔍 **Health Monitoring** - Real-time health checks and readiness probes
 - 🔄 **Hot Reloading** - Update commands without bot restart
 - 💾 **Backup & Restore** - Automatic backup of command configurations
 
@@ -216,6 +217,53 @@ docker-compose -f docker-compose.dev.yml --profile n8n up -d
 docker-compose -f docker-compose.dev.yml logs -f bot
 ```
 
+### Monitoring & Health Checks
+
+The bot includes comprehensive health monitoring endpoints:
+
+```bash
+# Check bot health
+curl http://localhost:8080/health
+
+# Check bot readiness (Discord connection)
+curl http://localhost:8080/ready
+
+# View detailed status
+curl http://localhost:8080/status
+
+# View metrics (JSON format)
+curl http://localhost:8080/metrics
+
+# View metrics (Prometheus format)
+curl http://localhost:8080/metrics?format=prometheus
+```
+
+#### Docker Health Monitoring
+
+```bash
+# View container health status
+docker ps --format "table {{.Names}}\t{{.Status}}"
+
+# View health check logs
+docker inspect discord-n8n-bot | jq '.[0].State.Health'
+
+# Monitor health changes
+docker events --filter container=discord-n8n-bot --filter event=health_status
+```
+
+#### Log Monitoring
+
+```bash
+# View structured logs with jq
+jq 'select(.command)' logs/bot.log
+
+# View admin actions
+jq 'select(.logger == "admin_audit")' logs/audit.log
+
+# View errors with context
+jq 'select(.level == "ERROR")' logs/bot.log
+```
+
 ### Monitoring
 
 ```bash
@@ -282,6 +330,13 @@ In n8n, use the Discord Bot node to send responses:
 3. **Rate Limiting** - Prevent abuse and spam
 4. **Input Validation** - All inputs are validated and sanitized
 5. **Error Handling** - Don't expose internal errors to users
+
+## 📚 Documentation
+
+- **[Enhanced Logging & Health Checks](docs/LOGGING_HEALTHCHECK.md)** - Detailed guide for logging and monitoring features
+- **[Project Documentation](PROJECT_DOCUMENTATION.md)** - Comprehensive technical documentation
+- **[Contributing Guide](CONTRIBUTING.md)** - Development and contribution guidelines
+- **[Changelog](CHANGELOG.md)** - Version history and updates
 
 ## 🤝 Contributing
 
