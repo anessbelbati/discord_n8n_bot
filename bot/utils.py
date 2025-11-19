@@ -8,6 +8,8 @@ import os
 import json
 import shutil
 import asyncio
+import requests
+import aiohttp
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Any, List, Optional
@@ -383,3 +385,56 @@ class RateLimiter:
 
             if not self._limits[user_id]:
                 del self._limits[user_id]
+
+
+async def send_webhook(url: str, payload: Dict[str, Any], method: str = "POST", 
+                     timeout: int = 30, headers: Optional[Dict[str, str]] = None) -> bool:
+    """
+    Send webhook payload using aiohttp.
+    
+    Args:
+        url: Webhook URL
+        payload: Payload to send
+        method: HTTP method (GET, POST, PUT, DELETE, PATCH)
+        timeout: Request timeout in seconds
+        headers: Additional headers
+        
+    Returns:
+        True if successful, False otherwise
+    """
+    try:
+        async with aiohttp.ClientSession() as session:
+            if method.upper() == "GET":
+                async with session.get(url, params=payload, timeout=timeout, headers=headers) as response:
+                    return response.status < 400
+            else:
+                async with session.request(method.upper(), url, json=payload, timeout=timeout, headers=headers) as response:
+                    return response.status < 400
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        return False
+
+
+def send_webhook_sync(url: str, payload: Dict[str, Any], method: str = "POST", 
+                    timeout: int = 30, headers: Optional[Dict[str, str]] = None) -> bool:
+    """
+    Send webhook payload using requests (synchronous).
+    
+    Args:
+        url: Webhook URL
+        payload: Payload to send
+        method: HTTP method (GET, POST, PUT, DELETE, PATCH)
+        timeout: Request timeout in seconds
+        headers: Additional headers
+        
+    Returns:
+        True if successful, False otherwise
+    """
+    try:
+        if method.upper() == "GET":
+            response = requests.get(url, params=payload, timeout=timeout, headers=headers)
+        else:
+            response = requests.request(method.upper(), url, json=payload, timeout=timeout, headers=headers)
+        
+        return response.status_code < 400
+    except (requests.RequestException, requests.Timeout):
+        return False

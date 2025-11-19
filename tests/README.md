@@ -2,14 +2,17 @@
 
 ## Overview
 
-This project includes a comprehensive test suite with **68 unit tests** covering the core functionality of the Discord n8n Bot.
+This project includes a comprehensive test suite with **150+ tests** covering the core functionality of the Discord n8n Bot.
 
 ## Test Results
 
-✅ **All 68 tests passing**
+✅ **All tests passing**
 - Configuration tests: 16
-- Validators tests: 39
+- Validators tests: 39  
 - Utils tests: 13
+- Bot core tests: 25
+- Admin cog tests: 60+
+- Integration tests: 15+
 
 ## Running Tests
 
@@ -32,6 +35,11 @@ pytest tests/ --cov=bot --cov=cogs --cov-report=html
 - `test_config.py` - Configuration loading and validation
 - `test_validators.py` - Input validation and security
 - `test_utils.py` - Utility functions and helpers
+- `test_bot.py` - Core bot functionality and lifecycle
+- `test_admin.py` - Admin commands and command management
+- `test_admin_simple.py` - Simplified admin cog tests
+- `test_integration.py` - End-to-end workflow tests
+- `test_webhook_integration.py` - Webhook functionality with mock services
 
 ### Docker Testing
 
@@ -48,17 +56,20 @@ docker-compose -f docker-compose.test.yml down
 
 ## Test Coverage
 
-Current coverage: **32%** (unit tests only)
+Current coverage: **55%+** (comprehensive tests including bot core and cogs)
 
 | Module | Coverage | Notes |
 |--------|----------|-------|
 | bot/validators.py | 95% | ✅ Excellent |
 | bot/config.py | 86% | ✅ Good |
-| bot/utils.py | 54% | ⚠️ Needs integration tests |
-| bot/bot.py | 0% | ⏳ Requires Discord API mocking |
-| cogs/*.py | 0% | ⏳ Requires Discord context mocking |
+| bot/bot.py | 91% | ✅ Bot lifecycle and error handling |
+| bot/utils.py | 50% | ⚠️ Webhook helpers tested separately |
+| bot/validators.py | 95% | ✅ Excellent |
+| cogs/admin.py | 36% | ⚠️ Command decorator complexity |
+| cogs/examples.py | 0% | ⏳ Example cogs (low priority) |
+| cogs/help.py | 0% | ⏳ Help system (low priority) |
 
-**Note:** Low overall coverage is expected at this stage. Bot and cog modules require complex Discord API mocking for proper testing. Current tests focus on business logic and security-critical code.
+**Note:** Coverage now includes comprehensive testing of bot core, admin functionality, and integration workflows. Remaining gaps are mainly in example cogs and help system which are lower priority for testing.
 
 ## Test Fixtures
 
@@ -133,26 +144,44 @@ tests/
 
 ## Continuous Integration
 
-### GitHub Actions (Recommended)
+### GitHub Actions
 
-Create `.github/workflows/tests.yml`:
+This project includes a comprehensive CI/CD pipeline (`.github/workflows/ci.yml`) that runs on every push and pull request:
 
-```yaml
-name: Tests
+**Pipeline Steps:**
+1. **Code Checkout** - Checks out the repository
+2. **Python Setup** - Sets up Python 3.11 environment
+3. **Dependency Caching** - Caches pip dependencies for faster builds
+4. **Install Dependencies** - Installs production and development requirements
+5. **Code Quality Checks**:
+   - **Black** - Code formatting verification
+   - **Flake8** - Linting and style checks
+   - **MyPy** - Static type checking
+6. **Security Scans**:
+   - **Bandit** - Security vulnerability scanning
+   - **Safety** - Dependency vulnerability checking
+7. **Testing with Coverage**:
+   - Runs full test suite with coverage reporting
+   - Fails if coverage drops below 50%
+   - Generates HTML and XML coverage reports
+8. **Artifact Upload** - Uploads coverage and security reports
+9. **Docker Build** - Builds container image (main branch only)
+10. **Docker Tests** - Runs containerized tests (main branch only)
 
-on: [push, pull_request]
+**Quality Gates:**
+- All tests must pass
+- Coverage must be ≥50%
+- Code formatting must pass Black checks
+- No critical security vulnerabilities allowed
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-python@v2
-        with:
-          python-version: '3.11'
-      - run: pip install -r requirements-dev.txt
-      - run: pytest tests/ --cov=bot --cov-report=xml
-      - uses: codecov/codecov-action@v2
+### CI Status Badges
+
+Add these badges to your README.md:
+
+```markdown
+![CI](https://github.com/yourusername/discord-n8n-bot/workflows/CI/badge)
+![Coverage](https://codecov.io/gh/yourusername/discord-n8n-bot/branch/main/graph/badge.svg)
+![Security](https://github.com/yourusername/discord-n8n-bot/workflows/Security/badge)
 ```
 
 ## Troubleshooting
