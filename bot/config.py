@@ -3,9 +3,10 @@ Configuration Management Module
 Handles loading and validating all environment variables and configuration.
 """
 
-import os
+import ipaddress
 import logging
-from typing import List, Optional
+import os
+from typing import Optional
 from urllib.parse import urlparse
 
 
@@ -33,24 +34,45 @@ class BotConfig:
 
         # Security configuration
         admin_roles = os.getenv("ADMIN_ROLE_IDS", "").split(",")
-        self.ADMIN_ROLE_IDS = {int(role.strip()) for role in admin_roles if role.strip()}
+        self.ADMIN_ROLE_IDS = set()
+        for role in admin_roles:
+            role = role.strip()
+            if role:
+                try:
+                    self.ADMIN_ROLE_IDS.add(int(role))
+                except ValueError:
+                    logging.warning(
+                        f"Invalid admin role ID (non-integer): {role}. Skipping."
+                    )
 
         allowed_guilds = os.getenv("ALLOWED_GUILD_IDS", "").split(",")
-        self.ALLOWED_GUILD_IDS = {int(guild.strip()) for guild in allowed_guilds if guild.strip()}
+        self.ALLOWED_GUILD_IDS = {
+            int(guild.strip()) for guild in allowed_guilds if guild.strip()
+        }
 
-        self.ALLOW_LOCAL_WEBHOOKS = os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        self.ALLOW_LOCAL_WEBHOOKS = (
+            os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        )
 
         # Feature flags
-        self.ENABLE_FILE_UPLOADS = os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        self.ENABLE_FILE_UPLOADS = (
+            os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        )
         self.ENABLE_AUDIT_LOG = os.getenv("ENABLE_AUDIT_LOG", "true").lower() == "true"
 
         # Backup configuration
         self.BACKUP_RETENTION_DAYS = int(os.getenv("BACKUP_RETENTION_DAYS", "30"))
-        self.AUTO_BACKUP_ENABLED = os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        self.AUTO_BACKUP_ENABLED = (
+            os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        )
 
         # Rate limiting
-        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50"))
-        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5"))
+        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(
+            os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50")
+        )
+        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(
+            os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5")
+        )
 
     def _validate_config(self):
         """Validate all configuration values."""
@@ -84,7 +106,9 @@ class BotConfig:
             errors.append("Local webhooks not allowed in production mode")
 
         if errors:
-            error_msg = "Configuration validation failed:\n" + "\n".join(f"- {error}" for error in errors)
+            error_msg = "Configuration validation failed:\n" + "\n".join(
+                f"- {error}" for error in errors
+            )
             logging.critical(error_msg)
             raise ValueError(error_msg)
 
@@ -112,7 +136,7 @@ class BotConfig:
 
     @staticmethod
     def _is_local_url(url: str) -> bool:
-        """Check if a URL points to localhost or private network."""
+        """Check if a URL points to localhost or private network using proper IP range checks."""
         try:
             parsed = urlparse(url)
             hostname = parsed.hostname
@@ -121,12 +145,45 @@ class BotConfig:
                 return False
 
             # Localhost variants
-            if hostname in ["localhost", "127.0.0.1", "::1"]:
+            if hostname.lower() in ["localhost", "127.0.0.1", "::1"]:
                 return True
 
-            # Private IP ranges
-            if hostname.startswith(("10.", "192.168.", "172.")):
-                return True
+            # Try to parse as IP address
+            try:
+                ip = ipaddress.ip_address(hostname)
+                # Check against RFC1918 private ranges and loopback/link-local
+                private_ranges = [
+                    ipaddress.IPv4Network("10.0.0.0/8"),
+                    ipaddress.IPv4Network("172.16.0.0/12"),
+                    ipaddress.IPv4Network("192.168.0.0/16"),
+                    ipaddress.IPv4Network("127.0.0.0/8"),
+                    ipaddress.IPv4Network("169.254.0.0/16"),
+                    ipaddress.IPv6Network("::1/128"),
+                    ipaddress.IPv6Network("fc00::/7"),
+                ]
+                for network in private_ranges:
+                    if ip in network:
+                        return True
+                return False
+            except ValueError:
+                # Not an IP address, check hostname patterns
+                pass
+
+            # Check for common private hostname patterns
+            hostname_lower = hostname.lower()
+            private_patterns = [
+                ".local",
+                ".localhost",
+                "internal",
+                "private",
+                "dev.",
+                "test.",
+                "staging.",
+            ]
+
+            for pattern in private_patterns:
+                if pattern in hostname_lower:
+                    return True
 
             return False
         except Exception:

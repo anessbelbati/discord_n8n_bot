@@ -3,22 +3,19 @@ Admin Commands Cog
 Handles dynamic command creation and management with security and validation.
 """
 
-import discord
-import os
 import json
-import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+
+import discord
 from discord.ext import commands
 
+from bot.command_config import CommandNames
 from bot.config import BotConfig
-from bot.command_config import CommandNames, BotEmoji
+from bot.utils import (RateLimiter, cleanup_old_backups, create_backup,
+                       generate_code_from_template, handle_exception,
+                       log_admin_action)
 from bot.validators import InputValidator, ValidationError
-from bot.utils import (
-    create_backup, restore_backup, cleanup_old_backups,
-    generate_code_from_template, log_admin_action, handle_exception,
-    RateLimiter
-)
 
 
 class AdminCommands(commands.Cog):
@@ -49,7 +46,7 @@ class AdminCommands(commands.Cog):
         """Load custom commands from file."""
         if self.custom_commands_file.exists():
             try:
-                with open(self.custom_commands_file, 'r', encoding='utf-8') as f:
+                with open(self.custom_commands_file, "r", encoding="utf-8") as f:
                     return json.load(f)
             except Exception as e:
                 self.bot.logger.error(f"Failed to load custom commands: {e}")
@@ -59,7 +56,7 @@ class AdminCommands(commands.Cog):
     def _save_custom_commands(self):
         """Save custom commands to file."""
         try:
-            with open(self.custom_commands_file, 'w', encoding='utf-8') as f:
+            with open(self.custom_commands_file, "w", encoding="utf-8") as f:
                 json.dump(self.custom_commands, f, indent=2, default=str)
         except Exception as e:
             self.bot.logger.error(f"Failed to save custom commands: {e}")
@@ -72,16 +69,38 @@ class AdminCommands(commands.Cog):
         return True
 
     def _parse_webhook_url(self, webhook_url: str) -> str:
-        """Parse and validate webhook URL."""
-        # Extract endpoint from full URL if needed
+        """
+        Parse and validate webhook URL.
+
+        Ensures that absolute URLs match the configured N8N_BASE_URL.
+        Returns either an endpoint (relative path) or a full URL.
+
+        Args:
+            webhook_url: Full URL or endpoint path
+
+        Returns:
+            Endpoint path if URL matches base, or validates absolute URL
+
+        Raises:
+            ValueError: If absolute URL doesn't match base
+        """
+        webhook_url = webhook_url.strip()
+
         if webhook_url.startswith("http"):
-            # Convert full URL to endpoint format
+            # It's an absolute URL - must match the configured base
             if webhook_url.startswith(self.config.N8N_BASE_URL):
-                return webhook_url[len(self.config.N8N_BASE_URL):].lstrip("/")
+                # Strip the base URL and return just the endpoint
+                return webhook_url[len(self.config.N8N_BASE_URL) :].lstrip("/")
             else:
-                return webhook_url
+                # Absolute URL on different host - not allowed
+                raise ValueError(
+                    f"Webhook URL must either be a relative endpoint or match the configured N8N_BASE_URL.\n"
+                    f"Configured base: {self.config.N8N_BASE_URL}\n"
+                    f"Provided URL: {webhook_url}"
+                )
         else:
-            return webhook_url
+            # It's already an endpoint path
+            return webhook_url.lstrip("/")
 
     @commands.command(name="addcommand")
     async def add_command(self, ctx, command_name: str, webhook_url: str, *args):
@@ -105,9 +124,11 @@ class AdminCommands(commands.Cog):
         if not self.rate_limiter.is_allowed(
             ctx.author.id,
             self.config.RATE_LIMIT_COMMAND_CREATION_PER_DAY,
-            86400  # 24 hours
+            86400,  # 24 hours
         ):
-            await ctx.send("❌ You've reached the command creation limit for today. Please try again tomorrow.")
+            await ctx.send(
+                "❌ You've reached the command creation limit for today. Please try again tomorrow."
+            )
             return
 
         try:
@@ -116,8 +137,7 @@ class AdminCommands(commands.Cog):
 
             # Validate webhook URL
             validated_url = self.validator.validate_webhook_url(
-                webhook_url,
-                self.config.ALLOW_LOCAL_WEBHOOKS
+                webhook_url, self.config.ALLOW_LOCAL_WEBHOOKS
             )
 
             # Extract HTTP method if provided (first arg might be GET/POST/PUT/DELETE/PATCH)
@@ -128,13 +148,17 @@ class AdminCommands(commands.Cog):
                 if first_arg in ["GET", "POST", "PUT", "DELETE", "PATCH"]:
                     http_method = first_arg
                     params_start = 1  # Skip the method in params
-            
+
             # Validate parameters (skip first arg if it was HTTP method)
-            validated_params = self.validator.validate_parameters(list(args[params_start:]))
+            validated_params = self.validator.validate_parameters(
+                list(args[params_start:])
+            )
 
             # Check if command already exists
             if validated_name in self.custom_commands:
-                await ctx.send(f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first.")
+                await ctx.send(
+                    f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first."
+                )
                 return
 
             # Determine template type based on parameters
@@ -145,6 +169,13 @@ class AdminCommands(commands.Cog):
             else:
                 template_type = "multi_param"
 
+            # Parse webhook URL to ensure it matches base or is a valid endpoint
+            try:
+                webhook_endpoint = self._parse_webhook_url(validated_url)
+            except ValueError as e:
+                await ctx.send(f"❌ Invalid webhook URL: {str(e)}")
+                return
+
             # Generate command file
             await self._generate_command_file(
                 validated_name,
@@ -152,20 +183,20 @@ class AdminCommands(commands.Cog):
                 validated_params,
                 template_type,
                 ctx.author.name,
-                http_method  # Pass HTTP method
+                http_method,  # Pass HTTP method
             )
 
             # Register command
             self.custom_commands[validated_name] = {
                 "name": validated_name,
                 "webhook_url": validated_url,
-                "webhook_endpoint": self._parse_webhook_url(validated_url),
+                "webhook_endpoint": webhook_endpoint,
                 "parameters": validated_params,
                 "template_type": template_type,
                 "created_by": ctx.author.id,
                 "created_by_name": ctx.author.name,
                 "created_at": datetime.now(timezone.utc).isoformat(),
-                "enabled": True
+                "enabled": True,
             }
 
             # Save to file
@@ -185,7 +216,7 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "CREATE_COMMAND",
-                f"Command: {validated_name}, URL: {validated_url}, Params: {validated_params}"
+                f"Command: {validated_name}, URL: {validated_url}, Params: {validated_params}",
             )
 
             await ctx.send(
@@ -222,8 +253,7 @@ class AdminCommands(commands.Cog):
 
             # Validate webhook URL
             validated_url = self.validator.validate_webhook_url(
-                webhook_url,
-                self.config.ALLOW_LOCAL_WEBHOOKS
+                webhook_url, self.config.ALLOW_LOCAL_WEBHOOKS
             )
 
             # Validate parameters
@@ -231,7 +261,16 @@ class AdminCommands(commands.Cog):
 
             # Check if command already exists
             if validated_name in self.custom_commands:
-                await ctx.send(f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first.")
+                await ctx.send(
+                    f"❌ Command `{validated_name}` already exists. Use `!removecommand {validated_name}` first."
+                )
+                return
+
+            # Parse webhook URL to ensure it matches base or is a valid endpoint
+            try:
+                webhook_endpoint = self._parse_webhook_url(validated_url)
+            except ValueError as e:
+                await ctx.send(f"❌ Invalid webhook URL: {str(e)}")
                 return
 
             # Generate file upload command
@@ -240,20 +279,20 @@ class AdminCommands(commands.Cog):
                 validated_url,
                 validated_params,
                 "file_upload",
-                ctx.author.name
+                ctx.author.name,
             )
 
             # Register command
             self.custom_commands[validated_name] = {
                 "name": validated_name,
                 "webhook_url": validated_url,
-                "webhook_endpoint": self._parse_webhook_url(validated_url),
+                "webhook_endpoint": webhook_endpoint,
                 "parameters": validated_params,
                 "template_type": "file_upload",
                 "created_by": ctx.author.id,
                 "created_by_name": ctx.author.name,
                 "created_at": datetime.now(timezone.utc).isoformat(),
-                "enabled": True
+                "enabled": True,
             }
 
             # Save to file
@@ -273,7 +312,7 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "CREATE_FILE_COMMAND",
-                f"Command: {validated_name}, URL: {validated_url}, Params: {validated_params}"
+                f"Command: {validated_name}, URL: {validated_url}, Params: {validated_params}",
             )
 
             await ctx.send(
@@ -304,7 +343,7 @@ class AdminCommands(commands.Cog):
         embed = discord.Embed(
             title="📋 Custom Commands",
             description=f"Total: {len(self.custom_commands)} commands",
-            color=0x00ff00
+            color=0x00FF00,
         )
 
         for name, cmd_data in self.custom_commands.items():
@@ -321,7 +360,7 @@ class AdminCommands(commands.Cog):
                     f"**Created by:** {creator}\n"
                     f"**Created:** {created_at[:10]}"
                 ),
-                inline=False
+                inline=False,
             )
 
         await ctx.send(embed=embed)
@@ -346,7 +385,7 @@ class AdminCommands(commands.Cog):
             backup_data = {
                 "action": "remove_command",
                 "command_data": self.custom_commands[validated_name],
-                "timestamp": datetime.now(timezone.utc).isoformat()
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             backup_file = create_backup(self.backups_dir, backup_data)
 
@@ -360,11 +399,11 @@ class AdminCommands(commands.Cog):
             try:
                 await self.bot.unload_extension(cog_name)
                 self.bot.logger.info(f"Unloaded cog: {cog_name}")
-            except:
+            except Exception:
                 pass  # Cog might not be loaded
 
             # Remove from registry
-            removed_data = self.custom_commands.pop(validated_name)
+            self.custom_commands.pop(validated_name)
             self._save_custom_commands()
 
             # Log admin action
@@ -372,7 +411,7 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "REMOVE_COMMAND",
-                f"Command: {validated_name}, Backup: {backup_file.name}"
+                f"Command: {validated_name}, Backup: {backup_file.name}",
             )
 
             await ctx.send(
@@ -430,7 +469,9 @@ class AdminCommands(commands.Cog):
             )
 
             if failed:
-                await ctx.send(f"Failed cogs:\n" + "\n".join(f"• {failure}" for failure in failed))
+                await ctx.send(
+                    "Failed cogs:\n" + "\n".join(f"• {failure}" for failure in failed)
+                )
 
     @commands.command(name="exportcommands")
     async def export_commands(self, ctx):
@@ -443,7 +484,7 @@ class AdminCommands(commands.Cog):
                 "exported_at": datetime.now(timezone.utc).isoformat(),
                 "exported_by": ctx.author.name,
                 "bot_version": "1.0.0",
-                "commands": self.custom_commands
+                "commands": self.custom_commands,
             }
 
             # Save to file
@@ -451,7 +492,7 @@ class AdminCommands(commands.Cog):
             export_file = Path(f"exports/commands_export_{timestamp}.json")
             export_file.parent.mkdir(exist_ok=True)
 
-            with open(export_file, 'w', encoding='utf-8') as f:
+            with open(export_file, "w", encoding="utf-8") as f:
                 json.dump(export_data, f, indent=2, default=str)
 
             # Send file to user
@@ -464,7 +505,9 @@ class AdminCommands(commands.Cog):
             if export_file.stat().st_size < 8 * 1024 * 1024:  # 8MB Discord limit
                 await ctx.send(file=discord.File(export_file))
             else:
-                await ctx.send("File too large to send. Please download it from the server.")
+                await ctx.send(
+                    "File too large to send. Please download it from the server."
+                )
 
         except Exception as e:
             error_msg = handle_exception(e, "export_commands")
@@ -488,14 +531,22 @@ class AdminCommands(commands.Cog):
                 ctx.author.id,
                 ctx.author.name,
                 "CLEANUP_BACKUPS",
-                f"Deleted {len(deleted_files)} files, retention: {retention_days} days"
+                f"Deleted {len(deleted_files)} files, retention: {retention_days} days",
             )
 
         except Exception as e:
             error_msg = handle_exception(e, "cleanup_backups")
             await ctx.send(error_msg)
 
-    async def _generate_command_file(self, name: str, webhook_url: str, params: list, template_type: str, creator: str, http_method: str = "POST"):
+    async def _generate_command_file(
+        self,
+        name: str,
+        webhook_url: str,
+        params: list,
+        template_type: str,
+        creator: str,
+        http_method: str = "POST",
+    ):
         """Generate a Python file for a custom command."""
         # Prepare template variables
         class_name = f"{name.capitalize()}Command"
@@ -527,13 +578,17 @@ class AdminCommands(commands.Cog):
                 "description": description,
                 "param_name": param_name,
                 "param_description": f"Description for {param_name}",
-                "param_validation_code": f'# Validate {param_name}',
+                "param_validation_code": f"# Validate {param_name}",
                 "http_method": http_method,
             }
         elif template_type == "file_upload":
             param_list_extra = ", " + param_list if param_list else ""
-            param_help_text_extra = param_help_text.replace("            ", "                ")
-            param_validation_code_extra = param_validation_code.replace('            "{param}": {param},', '                "{param}": {param},')
+            param_help_text_extra = param_help_text.replace(
+                "            ", "                "
+            )
+            param_validation_code_extra = param_validation_code.replace(
+                '            "{param}": {param},', '                "{param}": {param},'
+            )
 
             template_vars = {
                 "command_name": name,
@@ -568,7 +623,7 @@ class AdminCommands(commands.Cog):
 
         # Write to file
         cog_file = self.custom_commands_dir / f"custom_{name}.py"
-        with open(cog_file, 'w', encoding='utf-8') as f:
+        with open(cog_file, "w", encoding="utf-8") as f:
             f.write(code)
 
         self.bot.logger.info(f"Generated command file: {cog_file}")

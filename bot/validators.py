@@ -3,10 +3,11 @@ Input Validation Module
 Comprehensive validation for all user inputs to ensure security and prevent attacks.
 """
 
+import ipaddress
+import logging
 import os
 import re
-import ipaddress
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set
 from urllib.parse import urlparse
 
 
@@ -24,29 +25,72 @@ class InputValidator:
     Comprehensive input validation for security and data integrity.
     """
 
-    # Reserved command names that cannot be used
-    RESERVED_COMMANDS = {
-        "help", "ping", "reload", "restart", "shutdown", "exit",
-        "addcommand", "removecommand", "editcommand", "listcommands",
-        "admin", "config", "debug", "test", "status", "info"
-    }
+    # Reserved command names - lazily derived from CommandNames
+    _RESERVED_COMMANDS: Optional[Set[str]] = None
 
     # Allowed characters in command names
-    COMMAND_NAME_PATTERN = re.compile(r'^[a-zA-Z][a-zA-Z0-9_-]*$')
+    COMMAND_NAME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]*$")
 
     # Parameter name pattern
-    PARAM_NAME_PATTERN = re.compile(r'^[a-zA-Z][a-zA-Z0-9_]*$')
+    PARAM_NAME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*$")
 
     # Private IP ranges for SSRF protection
     PRIVATE_IP_RANGES = [
-        ipaddress.IPv4Network('10.0.0.0/8'),
-        ipaddress.IPv4Network('172.16.0.0/12'),
-        ipaddress.IPv4Network('192.168.0.0/16'),
-        ipaddress.IPv4Network('127.0.0.0/8'),
-        ipaddress.IPv4Network('169.254.0.0/16'),
-        ipaddress.IPv6Network('::1/128'),
-        ipaddress.IPv6Network('fc00::/7'),
+        ipaddress.IPv4Network("10.0.0.0/8"),
+        ipaddress.IPv4Network("172.16.0.0/12"),
+        ipaddress.IPv4Network("192.168.0.0/16"),
+        ipaddress.IPv4Network("127.0.0.0/8"),
+        ipaddress.IPv4Network("169.254.0.0/16"),
+        ipaddress.IPv6Network("::1/128"),
+        ipaddress.IPv6Network("fc00::/7"),
     ]
+
+    @classmethod
+    def _get_reserved_commands(cls) -> Set[str]:
+        """
+        Get reserved command names from CommandNames.
+        Caches the result after first call to avoid repeated imports.
+
+        Returns:
+            Set of reserved command names
+        """
+        if cls._RESERVED_COMMANDS is None:
+            try:
+                from bot.command_config import CommandNames
+
+                reserved = {
+                    getattr(CommandNames, attr).lower()
+                    for attr in dir(CommandNames)
+                    if not attr.startswith("_")
+                    and isinstance(getattr(CommandNames, attr), str)
+                }
+                cls._RESERVED_COMMANDS = reserved
+            except (ImportError, AttributeError) as e:
+                logging.warning(
+                    f"Could not import CommandNames: {e}. Using fallback reserved commands."
+                )
+                cls._RESERVED_COMMANDS = {
+                    "help",
+                    "ping",
+                    "reload",
+                    "restart",
+                    "shutdown",
+                    "exit",
+                    "addcommand",
+                    "removecommand",
+                    "editcommand",
+                    "commands",
+                    "addfilecommand",
+                    "exportcommands",
+                    "cleanupbackups",
+                    "admin",
+                    "config",
+                    "debug",
+                    "test",
+                    "status",
+                    "info",
+                }
+        return cls._RESERVED_COMMANDS
 
     @classmethod
     def validate_command_name(cls, name: str) -> str:
@@ -70,7 +114,9 @@ class InputValidator:
 
         # Length validation
         if len(name) < 2:
-            raise ValidationError("Command name must be at least 2 characters long", "name")
+            raise ValidationError(
+                "Command name must be at least 2 characters long", "name"
+            )
 
         if len(name) > 32:
             raise ValidationError("Command name cannot exceed 32 characters", "name")
@@ -79,11 +125,12 @@ class InputValidator:
         if not cls.COMMAND_NAME_PATTERN.match(name):
             raise ValidationError(
                 "Command name must start with a letter and contain only letters, numbers, underscores, and dashes",
-                "name"
+                "name",
             )
 
         # Reserved names
-        if name in cls.RESERVED_COMMANDS:
+        reserved_commands = cls._get_reserved_commands()
+        if name in reserved_commands:
             raise ValidationError(f"'{name}' is a reserved command name", "name")
 
         return name
@@ -112,11 +159,11 @@ class InputValidator:
             parsed = urlparse(url)
 
             # Scheme validation
-            if parsed.scheme not in ['http', 'https']:
+            if parsed.scheme not in ["http", "https"]:
                 raise ValidationError("URL must use HTTP or HTTPS protocol", "url")
 
             # HTTPS requirement in production
-            if not allow_local and parsed.scheme != 'https':
+            if not allow_local and parsed.scheme != "https":
                 raise ValidationError("HTTPS is required for webhook URLs", "url")
 
             # Hostname validation
@@ -127,7 +174,7 @@ class InputValidator:
             if not allow_local and cls._is_private_hostname(parsed.hostname):
                 raise ValidationError(
                     "Private IP addresses and localhost are not allowed for security reasons",
-                    "url"
+                    "url",
                 )
 
             # Port validation (avoid common internal ports)
@@ -171,23 +218,30 @@ class InputValidator:
                 raise ValidationError("Parameter name cannot be empty", "parameters")
 
             if len(param) > 20:
-                raise ValidationError(f"Parameter name '{param}' is too long (max 20 characters)", "parameters")
+                raise ValidationError(
+                    f"Parameter name '{param}' is too long (max 20 characters)",
+                    "parameters",
+                )
 
             # Pattern validation
             if not cls.PARAM_NAME_PATTERN.match(param):
                 raise ValidationError(
                     f"Parameter '{param}' must start with a letter and contain only letters, numbers, and underscores",
-                    "parameters"
+                    "parameters",
                 )
 
             # Reserved parameter names
             reserved_params = ["user", "user_id", "channel_id", "command", "guild_id"]
             if param in reserved_params:
-                raise ValidationError(f"'{param}' is a reserved parameter name", "parameters")
+                raise ValidationError(
+                    f"'{param}' is a reserved parameter name", "parameters"
+                )
 
             # Check for duplicates
             if param in validated_params:
-                raise ValidationError(f"Duplicate parameter name: '{param}'", "parameters")
+                raise ValidationError(
+                    f"Duplicate parameter name: '{param}'", "parameters"
+                )
 
             validated_params.append(param)
 
@@ -214,11 +268,15 @@ class InputValidator:
 
         # Length validation
         if len(description) > 200:
-            raise ValidationError("Description cannot exceed 200 characters", "description")
+            raise ValidationError(
+                "Description cannot exceed 200 characters", "description"
+            )
 
         # Basic content validation
-        if any(char in description for char in ['<', '>', '|']):
-            raise ValidationError("Description contains invalid characters", "description")
+        if any(char in description for char in ["<", ">", "|"]):
+            raise ValidationError(
+                "Description contains invalid characters", "description"
+            )
 
         return description
 
@@ -261,7 +319,7 @@ class InputValidator:
             True if hostname is private, False otherwise
         """
         # Check for localhost variants
-        if hostname.lower() in ['localhost', '127.0.0.1', '::1']:
+        if hostname.lower() in ["localhost", "127.0.0.1", "::1"]:
             return True
 
         # Check if it's an IP address
@@ -273,13 +331,13 @@ class InputValidator:
 
         # Check for common private hostname patterns
         private_patterns = [
-            r'.*\.local$',
-            r'.*\.localhost$',
-            r'internal.*',
-            r'private.*',
-            r'dev.*',
-            r'test.*',
-            r'staging.*'
+            r".*\.local$",
+            r".*\.localhost$",
+            r"internal.*",
+            r"private.*",
+            r"dev.*",
+            r"test.*",
+            r"staging.*",
         ]
 
         for pattern in private_patterns:
@@ -305,7 +363,9 @@ class InputValidator:
         return False
 
     @classmethod
-    def validate_command_creation_request(cls, user_id: int, command_count: int, limit: int) -> None:
+    def validate_command_creation_request(
+        cls, user_id: int, command_count: int, limit: int
+    ) -> None:
         """
         Validate if a user can create more commands (rate limiting).
 
@@ -321,7 +381,7 @@ class InputValidator:
             raise ValidationError(
                 f"You have reached the maximum limit of {limit} custom commands. "
                 f"Use !removecommand to delete existing commands first.",
-                "rate_limit"
+                "rate_limit",
             )
 
     @classmethod
@@ -336,18 +396,18 @@ class InputValidator:
             Sanitized filename
         """
         # Remove dangerous characters first
-        filename = re.sub(r'[<>:"|?*]', '', filename)
-        
+        filename = re.sub(r'[<>:"|?*]', "", filename)
+
         # Remove directory separators
-        filename = filename.replace('/', '_').replace('\\', '_')
-        
+        filename = filename.replace("/", "_").replace("\\", "_")
+
         # Ensure it doesn't start with a dot (after other replacements)
-        if filename.startswith('.'):
-            filename = '_' + filename
+        if filename.startswith("."):
+            filename = "_" + filename
 
         # Limit length
         if len(filename) > 100:
             name, ext = os.path.splitext(filename)
-            filename = name[:100-len(ext)] + ext
+            filename = name[: 100 - len(ext)] + ext
 
         return filename
