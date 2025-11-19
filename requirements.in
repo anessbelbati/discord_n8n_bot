@@ -1,0 +1,7 @@
+# Discord n8n Bot - Production Dependencies (Source File)
+# This file is used to generate requirements.txt via pip-tools
+# Use `pip-compile requirements.in` to update requirements.txt
+
+discord.py==2.6.4
+aiohttp==3.13.2
+python-dotenv==1.2.1

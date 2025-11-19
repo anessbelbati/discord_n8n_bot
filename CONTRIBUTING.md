@@ -210,6 +210,98 @@ def test_validate_command_name():
 - Add screenshots where helpful
 - Keep documentation up to date
 
+## 📦 Dependency Management
+
+### Dependency Policy
+
+We maintain reproducible builds by using pinned versions for all dependencies. This ensures:
+- Consistent behavior across dev, test, and production environments
+- Security: No unintended version upgrades
+- Stability: Prevents breaking changes from dependencies
+
+### Dependencies Structure
+
+- **`requirements.in`**: Source file for production dependencies (minimal, high-level)
+- **`requirements.txt`**: Pinned production dependencies (all transitive deps included)
+- **`requirements-dev.in`**: Source file for development dependencies
+- **`requirements-dev.txt`**: Pinned development dependencies
+
+### Adding/Updating Dependencies
+
+#### To Add a New Dependency
+
+1. **Production dependency**:
+   ```bash
+   # Add to requirements.in with pinned version
+   # e.g., new_package==1.2.3
+   echo "new_package==1.2.3" >> requirements.in
+   
+   # Regenerate requirements.txt
+   pip-compile requirements.in
+   
+   # Install in your environment
+   pip install -r requirements.txt
+   ```
+
+2. **Development dependency**:
+   ```bash
+   # Same process but edit requirements-dev.in instead
+   echo "dev_package==2.3.4" >> requirements-dev.in
+   pip-compile requirements-dev.in
+   pip install -r requirements-dev.txt
+   ```
+
+#### To Update a Dependency
+
+1. **Update the version** in the `.in` file:
+   ```bash
+   # Edit requirements.in with new version
+   pip-compile requirements.in
+   ```
+
+2. **Commit both `.in` and `.txt` files**:
+   ```bash
+   git add requirements.in requirements.txt
+   git commit -m "chore: update dependencies"
+   ```
+
+### Removing Unused Dependencies
+
+- Regularly audit imports to ensure no unused dependencies
+- Check with: `grep -r "^import\|^from" bot cogs tests | grep -i PACKAGE_NAME`
+- Remove from `.in` file and regenerate `.txt`
+- Test thoroughly before committing
+
+### Security Auditing
+
+Run security audits before committing dependency changes:
+
+```bash
+# Using make
+make audit
+
+# Or directly
+bash scripts/audit.sh
+```
+
+This runs:
+- **pip-audit**: Checks for known vulnerabilities
+- **safety**: Additional vulnerability scanning
+- **bandit**: Code security analysis
+
+#### Audit Results
+
+Audit results should show:
+- ✅ No known vulnerabilities in dependencies
+- ✅ No critical security issues in code
+- ⚠️  Any warnings must be documented in PRs
+
+If critical issues are found:
+1. Investigate the vulnerability
+2. Use alternative packages if needed
+3. Add security mitigations if acceptable
+4. Document the decision in the PR
+
 ## 🔒 Security Considerations
 
 ### Security Guidelines
@@ -268,9 +360,13 @@ We use [Semantic Versioning](https://semver.org/):
 2. **Update Changelog**: Add changes to `CHANGELOG.md`
 3. **Run Tests**: Ensure all tests pass
 4. **Documentation**: Update documentation
-5. **Security Review**: Perform security check
-6. **Create Tag**: `git tag v1.0.0`
-7. **Push Tag**: `git push origin v1.0.0`
+5. **Dependency Audit**: Run security audits and verify no critical issues
+   ```bash
+   make audit
+   ```
+6. **Security Review**: Perform comprehensive security check
+7. **Create Tag**: `git tag v1.0.0`
+8. **Push Tag**: `git push origin v1.0.0`
 
 ## 🤝 Community Guidelines
 
