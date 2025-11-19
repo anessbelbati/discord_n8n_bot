@@ -129,6 +129,12 @@ Usage: `!report sales 2024-01`
 ```
 Usage: `!convert pdf` (attach file) or `!convert_url pdf <file_url>`
 
+**File Upload Limits:**
+- Maximum file size: 10MB (configurable via `MAX_FILE_SIZE_MB`)
+- Only HTTPS URLs are allowed for file URLs
+- Private IP addresses and localhost are blocked for security
+- Supported ports: 443, 8443
+
 ## 🔧 Configuration
 
 ### Environment Variables
@@ -142,6 +148,7 @@ Optional variables:
 - `LOG_LEVEL` - Logging level (default: `INFO`)
 - `MAX_COMMANDS_PER_USER` - Max custom commands per user (default: `10`)
 - `WEBHOOK_TIMEOUT` - Webhook timeout in seconds (default: `30`)
+- `MAX_FILE_SIZE_MB` - Maximum file size for uploads in MB (default: `10`)
 - `ADMIN_ROLE_IDS` - Discord role IDs for admin access
 - `ALLOW_LOCAL_WEBHOOKS` - Allow localhost webhooks (development only)
 

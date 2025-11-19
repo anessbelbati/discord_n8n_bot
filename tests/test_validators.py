@@ -2,8 +2,10 @@
 Unit tests for bot.validators module
 """
 
-import pytest
 import ipaddress
+
+import pytest
+
 from bot.validators import InputValidator, ValidationError
 
 
@@ -43,7 +45,7 @@ class TestInputValidator:
         """Test command name starting with number or special char."""
         with pytest.raises(ValidationError):
             InputValidator.validate_command_name("123cmd")
-        
+
         with pytest.raises(ValidationError):
             InputValidator.validate_command_name("_command")
 
@@ -51,10 +53,10 @@ class TestInputValidator:
         """Test command name with invalid characters."""
         with pytest.raises(ValidationError):
             InputValidator.validate_command_name("cmd@test")
-        
+
         with pytest.raises(ValidationError):
             InputValidator.validate_command_name("cmd test")
-        
+
         with pytest.raises(ValidationError):
             InputValidator.validate_command_name("cmd.test")
 
@@ -80,8 +82,7 @@ class TestInputValidator:
         """Test HTTP URL rejected in production."""
         with pytest.raises(ValidationError) as exc:
             InputValidator.validate_webhook_url(
-                "http://n8n.example.com/webhook/test",
-                allow_local=False
+                "http://n8n.example.com/webhook/test", allow_local=False
             )
         assert "HTTPS is required" in str(exc.value.message)
 
@@ -110,32 +111,36 @@ class TestInputValidator:
             ("https://127.0.0.1/webhook", "Private IP"),
             ("https://[::1]/webhook", "Private IP"),  # IPv6 needs brackets in URL
         ]
-        
+
         for url, expected_msg in localhost_urls:
             with pytest.raises(ValidationError) as exc:
                 InputValidator.validate_webhook_url(url, allow_local=False)
             # Accept either the specific error message or generic URL error
-            assert (expected_msg in str(exc.value.message) or 
-                    "not allowed" in str(exc.value.message) or
-                    "valid hostname" in str(exc.value.message))
+            assert (
+                expected_msg in str(exc.value.message)
+                or "not allowed" in str(exc.value.message)
+                or "valid hostname" in str(exc.value.message)
+            )
 
     def test_validate_webhook_url_private_ips_blocked(self):
         """Test private IP addresses blocked."""
         private_urls = [
             "https://192.168.1.1/webhook",
             "https://10.0.0.1/webhook",
-            "https://172.16.0.1/webhook"
+            "https://172.16.0.1/webhook",
         ]
-        
+
         for url in private_urls:
             with pytest.raises(ValidationError) as exc:
                 InputValidator.validate_webhook_url(url, allow_local=False)
-            assert "Private IP" in str(exc.value.message) or "not allowed" in str(exc.value.message)
+            assert "Private IP" in str(exc.value.message) or "not allowed" in str(
+                exc.value.message
+            )
 
     def test_validate_webhook_url_dangerous_ports(self):
         """Test dangerous ports blocked."""
         dangerous_ports = [22, 3306, 5432, 6379, 27017]
-        
+
         for port in dangerous_ports:
             url = f"https://example.com:{port}/webhook"
             with pytest.raises(ValidationError) as exc:
@@ -182,7 +187,7 @@ class TestInputValidator:
     def test_validate_parameters_reserved(self):
         """Test reserved parameter names."""
         reserved = ["user", "user_id", "channel_id", "command", "guild_id"]
-        
+
         for param in reserved:
             with pytest.raises(ValidationError) as exc:
                 InputValidator.validate_parameters([param])
@@ -205,9 +210,9 @@ class TestInputValidator:
             "192.168.1.1",
             "172.16.0.1",
             "127.0.0.1",
-            "169.254.1.1"
+            "169.254.1.1",
         ]
-        
+
         for ip_str in private_ips:
             ip = ipaddress.ip_address(ip_str)
             assert InputValidator._is_private_ip(ip) is True
@@ -215,7 +220,7 @@ class TestInputValidator:
     def test_is_private_ip_public(self):
         """Test public IP not flagged as private."""
         public_ips = ["8.8.8.8", "1.1.1.1", "208.67.222.222"]
-        
+
         for ip_str in public_ips:
             ip = ipaddress.ip_address(ip_str)
             assert InputValidator._is_private_ip(ip) is False
@@ -223,7 +228,7 @@ class TestInputValidator:
     def test_is_private_hostname_localhost_variants(self):
         """Test localhost variant detection."""
         localhost_variants = ["localhost", "127.0.0.1", "::1"]
-        
+
         for hostname in localhost_variants:
             assert InputValidator._is_private_hostname(hostname) is True
 
@@ -237,8 +242,12 @@ class TestInputValidator:
 
     def test_sanitize_filename_remove_path_separators(self):
         """Test path separators removed."""
-        assert InputValidator.sanitize_filename("../../etc/passwd") == "_.._.._etc_passwd"
-        assert InputValidator.sanitize_filename("path/to/file.txt") == "path_to_file.txt"
+        assert (
+            InputValidator.sanitize_filename("../../etc/passwd") == "_.._.._etc_passwd"
+        )
+        assert (
+            InputValidator.sanitize_filename("path/to/file.txt") == "path_to_file.txt"
+        )
 
     def test_sanitize_filename_remove_dangerous_chars(self):
         """Test dangerous characters removed."""
@@ -306,3 +315,108 @@ class TestInputValidator:
         with pytest.raises(ValidationError) as exc:
             InputValidator.validate_timeout("301")
         assert "cannot exceed 300 seconds" in str(exc.value.message)
+
+    # =========================================================================
+    # HTTPS URL Validation Tests
+    # =========================================================================
+
+    def test_validate_https_url_valid(self):
+        """Test valid HTTPS URLs."""
+        assert (
+            InputValidator.validate_https_url("https://example.com/file.txt")
+            == "https://example.com/file.txt"
+        )
+        assert (
+            InputValidator.validate_https_url("https://cdn.example.org/data.json")
+            == "https://cdn.example.org/data.json"
+        )
+        assert (
+            InputValidator.validate_https_url("https://api.service.com:8443/endpoint")
+            == "https://api.service.com:8443/endpoint"
+        )
+
+    def test_validate_https_url_empty(self):
+        """Test empty URL raises error."""
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("")
+        assert "cannot be empty" in str(exc.value.message)
+
+    def test_validate_https_url_http_only(self):
+        """Test HTTP URLs are rejected."""
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("http://example.com/file.txt")
+        assert "Only HTTPS URLs are allowed" in str(exc.value.message)
+
+    def test_validate_https_url_localhost_blocked(self):
+        """Test localhost URLs are blocked."""
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("https://localhost/file.txt")
+        assert "Private IP addresses and localhost are not allowed" in str(
+            exc.value.message
+        )
+
+    def test_validate_https_url_private_ip_blocked(self):
+        """Test private IP URLs are blocked."""
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("https://192.168.1.100/file.txt")
+        assert "Private IP addresses and localhost are not allowed" in str(
+            exc.value.message
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("https://10.0.0.50/file.txt")
+        assert "Private IP addresses and localhost are not allowed" in str(
+            exc.value.message
+        )
+
+    def test_validate_https_url_invalid_port(self):
+        """Test invalid ports are blocked."""
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url("https://example.com:8080/file.txt")
+        assert "Only ports 443 and 8443 are allowed" in str(exc.value.message)
+
+    def test_validate_https_url_with_allowed_domains(self):
+        """Test URL validation with allowed domains."""
+        allowed_domains = ["example.com", "*.trusted.org"]
+
+        # Valid domains
+        assert (
+            InputValidator.validate_https_url(
+                "https://example.com/file.txt", allowed_domains
+            )
+            == "https://example.com/file.txt"
+        )
+        assert (
+            InputValidator.validate_https_url(
+                "https://api.trusted.org/file.txt", allowed_domains
+            )
+            == "https://api.trusted.org/file.txt"
+        )
+
+        # Invalid domain
+        with pytest.raises(ValidationError) as exc:
+            InputValidator.validate_https_url(
+                "https://malicious.com/file.txt", allowed_domains
+            )
+        assert "not in the allowed domains list" in str(exc.value.message)
+
+    def test_matches_domain_pattern(self):
+        """Test domain pattern matching."""
+        # Exact match
+        assert InputValidator._matches_domain_pattern("example.com", "example.com")
+
+        # Wildcard patterns
+        assert InputValidator._matches_domain_pattern(
+            "api.example.com", "*.example.com"
+        )
+        assert InputValidator._matches_domain_pattern("sub.domain.org", "*.domain.org")
+
+        # Subdomain patterns
+        assert InputValidator._matches_domain_pattern("example.com", ".example.com")
+        assert InputValidator._matches_domain_pattern("sub.example.com", ".example.com")
+
+        # Non-matches
+        assert not InputValidator._matches_domain_pattern("evil.com", "example.com")
+        assert not InputValidator._matches_domain_pattern(
+            "api.evil.com", "*.example.com"
+        )

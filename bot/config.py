@@ -3,9 +3,9 @@ Configuration Management Module
 Handles loading and validating all environment variables and configuration.
 """
 
-import os
 import logging
-from typing import List, Optional
+import os
+from typing import Optional
 from urllib.parse import urlparse
 
 
@@ -33,24 +33,41 @@ class BotConfig:
 
         # Security configuration
         admin_roles = os.getenv("ADMIN_ROLE_IDS", "").split(",")
-        self.ADMIN_ROLE_IDS = {int(role.strip()) for role in admin_roles if role.strip()}
+        self.ADMIN_ROLE_IDS = {
+            int(role.strip()) for role in admin_roles if role.strip()
+        }
 
         allowed_guilds = os.getenv("ALLOWED_GUILD_IDS", "").split(",")
-        self.ALLOWED_GUILD_IDS = {int(guild.strip()) for guild in allowed_guilds if guild.strip()}
+        self.ALLOWED_GUILD_IDS = {
+            int(guild.strip()) for guild in allowed_guilds if guild.strip()
+        }
 
-        self.ALLOW_LOCAL_WEBHOOKS = os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        self.ALLOW_LOCAL_WEBHOOKS = (
+            os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        )
 
         # Feature flags
-        self.ENABLE_FILE_UPLOADS = os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        self.ENABLE_FILE_UPLOADS = (
+            os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        )
         self.ENABLE_AUDIT_LOG = os.getenv("ENABLE_AUDIT_LOG", "true").lower() == "true"
 
         # Backup configuration
         self.BACKUP_RETENTION_DAYS = int(os.getenv("BACKUP_RETENTION_DAYS", "30"))
-        self.AUTO_BACKUP_ENABLED = os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        self.AUTO_BACKUP_ENABLED = (
+            os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        )
 
         # Rate limiting
-        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50"))
-        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5"))
+        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(
+            os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50")
+        )
+        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(
+            os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5")
+        )
+
+        # File upload limits
+        self.MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "10"))
 
     def _validate_config(self):
         """Validate all configuration values."""
@@ -79,12 +96,23 @@ class BotConfig:
         if self.WEBHOOK_TIMEOUT <= 0:
             errors.append("WEBHOOK_TIMEOUT must be greater than 0")
 
+        # File upload limits validation
+        if self.MAX_FILE_SIZE_MB <= 0:
+            errors.append("MAX_FILE_SIZE_MB must be greater than 0")
+
+        if (
+            self.MAX_FILE_SIZE_MB > 100
+        ):  # Discord's limit is 25MB, set a reasonable upper bound
+            errors.append("MAX_FILE_SIZE_MB cannot exceed 100")
+
         # Security validation
         if not self.ALLOW_LOCAL_WEBHOOKS and self._is_local_url(self.N8N_BASE_URL):
             errors.append("Local webhooks not allowed in production mode")
 
         if errors:
-            error_msg = "Configuration validation failed:\n" + "\n".join(f"- {error}" for error in errors)
+            error_msg = "Configuration validation failed:\n" + "\n".join(
+                f"- {error}" for error in errors
+            )
             logging.critical(error_msg)
             raise ValueError(error_msg)
 
@@ -158,6 +186,7 @@ class BotConfig:
             f"  LOG_LEVEL={self.LOG_LEVEL},\n"
             f"  MAX_COMMANDS_PER_USER={self.MAX_COMMANDS_PER_USER},\n"
             f"  WEBHOOK_TIMEOUT={self.WEBHOOK_TIMEOUT},\n"
+            f"  MAX_FILE_SIZE_MB={self.MAX_FILE_SIZE_MB},\n"
             f"  ALLOW_LOCAL_WEBHOOKS={self.ALLOW_LOCAL_WEBHOOKS},\n"
             f"  ADMIN_ROLES={len(self.ADMIN_ROLE_IDS)} roles,\n"
             f"  ALLOWED_GUILDS={len(self.ALLOWED_GUILD_IDS)} guilds\n"

@@ -7,10 +7,11 @@ Description: {description}
 import discord
 import os
 import requests
+import logging
 from discord.ext import commands
 
 from bot.config import BotConfig
-from bot.validators import ValidationError
+from bot.validators import ValidationError, InputValidator
 
 
 class {class_name}(commands.Cog):
@@ -32,35 +33,62 @@ class {class_name}(commands.Cog):
         """
         # Check if file is attached
         if not ctx.message.attachments:
-            await ctx.send("❌ Please attach a file to this command.")
-            return
+           await ctx.send("❌ Please attach a file to this command.")
+           return
+
+        # Get the first attachment
+        attachment = ctx.message.attachments[0]
+
+        # Validate file size
+        max_size_bytes = self.config.MAX_FILE_SIZE_MB * 1024 * 1024
+        if attachment.size > max_size_bytes:
+           await ctx.send(
+               f"❌ File size ({attachment.size / 1024 / 1024:.1f}MB) exceeds the maximum allowed size "
+               f"of {{self.config.MAX_FILE_SIZE_MB}}MB."
+           )
+           logging.warning(
+               f"File upload rejected: size limit exceeded - User: {{ctx.author.id}}, "
+               f"File: {{attachment.filename}} ({{attachment.size}} bytes), "
+               f"Command: {{ctx.command.name}}"
+           )
+           return
 
         # Validate parameters
         params = {{
-            {param_validation_code}
+           {param_validation_code}
         }}
 
         # Check for empty parameters
         for name, value in params.items():
-            if not value or not value.strip():
-                await ctx.send(f"❌ {{name}} cannot be empty.")
-                return
+           if not value or not value.strip():
+               await ctx.send(f"❌ {{name}} cannot be empty.")
+               return
 
         # Send processing message
         await ctx.send("⏳ Processing your file...")
 
         try:
-            # Get the first attachment
-            attachment = ctx.message.attachments[0]
+           # Read file data with size limit to prevent memory issues
+           file_data = await attachment.read()
 
-            # Download file content
-            file_data = await attachment.read()
-            file_info = {{
-                "filename": attachment.filename,
-                "size": attachment.size,
-                "content_type": attachment.content_type,
-                "url": attachment.url,
-            }}
+           # Double-check size after reading (in case Discord metadata was wrong)
+           if len(file_data) > max_size_bytes:
+               await ctx.send(
+                   f"❌ File size exceeds the maximum allowed size of {{self.config.MAX_FILE_SIZE_MB}}MB."
+               )
+               logging.warning(
+                   f"File upload rejected: actual size exceeds limit - User: {{ctx.author.id}}, "
+                   f"File: {{attachment.filename}} ({{len(file_data)}} bytes), "
+                   f"Command: {{ctx.command.name}}"
+               )
+               return
+
+           file_info = {{
+               "filename": attachment.filename,
+               "size": attachment.size,
+               "content_type": attachment.content_type,
+               "url": attachment.url,
+           }}
 
             # Create webhook payload
             payload = {{
@@ -109,8 +137,20 @@ class {class_name}(commands.Cog):
         """
         # Validate URL
         if not file_url or not file_url.strip():
-            await ctx.send("❌ File URL cannot be empty.")
-            return
+           await ctx.send("❌ File URL cannot be empty.")
+           return
+
+        # Validate the URL for security
+        try:
+           validated_url = InputValidator.validate_https_url(file_url.strip())
+        except ValidationError as e:
+           await ctx.send(f"❌ Invalid file URL: {{e.message}}")
+           logging.warning(
+               f"File URL rejected: validation failed - User: {{ctx.author.id}}, "
+               f"URL: {{file_url.strip()}}, Error: {{e.message}}, "
+               f"Command: {{ctx.command.name}}"
+           )
+           return
 
         # Validate parameters
         params = {{
@@ -134,7 +174,7 @@ class {class_name}(commands.Cog):
             "command": "{command_name}",
             "guild_id": str(ctx.guild.id) if ctx.guild else None,
             "timestamp": ctx.message.created_at.isoformat(),
-            "file_url": file_url.strip(),
+            "file_url": validated_url,
             **{{name: value.strip() for name, value in params.items()}},
         }}
 

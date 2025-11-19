@@ -181,9 +181,30 @@ class InputValidator:
 - **Command Names**: Length, characters, reserved words
 - **Webhook URLs**: HTTPS requirement, SSRF prevention, port validation
 - **Parameters**: Name validation, duplicates prevention
-- **File Uploads**: Filename sanitization, size limits
+- **File Uploads**: Filename sanitization, size limits, HTTPS-only URLs
+- **File URLs**: Strict HTTPS validation, private IP blocking, port restrictions
 
-### 2. SSRF Prevention
+### 2. File Upload Hardening
+
+```python
+class FileUploadValidator:
+    MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "10"))
+    
+    def validate_https_url(cls, url: str, allowed_domains: List[str] = None) -> str:
+        # HTTPS-only requirement
+        # Private IP blocking
+        # Port restrictions (443, 8443)
+        # Optional domain allowlist
+```
+
+**Security Features:**
+- **Size Limits**: Configurable maximum file size (default: 10MB)
+- **Memory Protection**: Size validation before reading attachments
+- **URL Validation**: HTTPS-only for file URLs with SSRF protection
+- **Audit Logging**: All rejections logged for security monitoring
+- **Domain Filtering**: Optional allowed domains for additional security
+
+### 3. SSRF Prevention
 
 ```python
 def _is_private_hostname(cls, hostname: str) -> bool:
@@ -198,7 +219,7 @@ def _is_private_hostname(cls, hostname: str) -> bool:
 - Internal ports (22, 3306, 5432, etc.)
 - Local network hostnames
 
-### 3. Access Control
+### 4. Access Control
 
 ```python
 def is_admin(self, user: discord.Member) -> bool:
@@ -213,7 +234,7 @@ def is_admin(self, user: discord.Member) -> bool:
 - Guild-level restrictions
 - Audit logging of all admin actions
 
-### 4. Rate Limiting
+### 5. Rate Limiting
 
 ```python
 class RateLimiter:
