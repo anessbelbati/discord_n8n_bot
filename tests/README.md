@@ -2,14 +2,16 @@
 
 ## Overview
 
-This project includes a comprehensive test suite with **68 unit tests** covering the core functionality of the Discord n8n Bot.
+This project includes a comprehensive test suite with **84 tests** covering the core functionality of the Discord n8n Bot.
 
 ## Test Results
 
-✅ **All 68 tests passing**
+✅ **Test Suite Status**
+- Total tests: 84
 - Configuration tests: 16
 - Validators tests: 39
 - Utils tests: 13
+- Integration tests: 16 (async/coroutine tests)
 
 ## Running Tests
 
@@ -48,17 +50,19 @@ docker-compose -f docker-compose.test.yml down
 
 ## Test Coverage
 
-Current coverage: **32%** (unit tests only)
+Current coverage: **9%** (includes bot/command/cog modules with no Discord API mocking yet)
+
+**Test Coverage by Module:**
 
 | Module | Coverage | Notes |
 |--------|----------|-------|
-| bot/validators.py | 95% | ✅ Excellent |
-| bot/config.py | 86% | ✅ Good |
-| bot/utils.py | 54% | ⚠️ Needs integration tests |
-| bot/bot.py | 0% | ⏳ Requires Discord API mocking |
-| cogs/*.py | 0% | ⏳ Requires Discord context mocking |
+| bot/validators.py | 23% | Security validation logic in tests |
+| bot/config.py | 20% | Configuration loading and validation |
+| bot/utils.py | 21% | Backup, rate limiting, template generation |
+| bot/bot.py | 0% | Requires Discord.py mocking/context |
+| cogs/*.py | 0% | Requires Discord cog runtime context |
 
-**Note:** Low overall coverage is expected at this stage. Bot and cog modules require complex Discord API mocking for proper testing. Current tests focus on business logic and security-critical code.
+**Note:** Low overall coverage is expected at this stage. The test suite focuses on critical business logic and security-critical code (validators, config, rate limiting). Bot and cog modules require Discord.py runtime mocking which is more complex to implement. As the project evolves, additional integration and end-to-end tests will improve coverage.
 
 ## Test Fixtures
 
@@ -225,10 +229,12 @@ class TestYourClass:
 
 ## Test Metrics
 
-- **Total Tests:** 68
+- **Total Tests:** 84
+- **Unit Tests:** 68 (synchronous)
+- **Integration Tests:** 16 (asynchronous/coroutine-based)
 - **Pass Rate:** 100%
-- **Average Test Time:** 0.03s per test
-- **Total Test Time:** ~2.2s
+- **Average Test Time:** ~0.02s per test
+- **Total Test Time:** ~0.8s
 
 ## Resources
 

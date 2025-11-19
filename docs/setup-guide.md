@@ -125,12 +125,24 @@ cd discord-n8n-bot
 
 ### 2. Environment Configuration
 
+**For production deployment:**
+
 ```bash
-# Copy environment template
+# Copy production environment template
 cp .env.example .env
 
-# Edit configuration
+# Edit with your settings
 nano .env
+```
+
+**For development with Docker:**
+
+```bash
+# Copy development environment template
+cp .env.dev.example .env.dev
+
+# You can edit if needed, defaults are suitable for development
+nano .env.dev
 ```
 
 ### 3. Required Configuration
@@ -140,6 +152,8 @@ nano .env
 BOT_TOKEN=your_discord_bot_token_here
 
 # n8n Instance URL
+# Use HTTPS for production: https://your-n8n-instance.com
+# Use HTTP for local development: http://localhost:5678
 N8N_BASE_URL=https://your-n8n-instance.com
 
 # Bot Owner (your Discord User ID)
@@ -154,16 +168,16 @@ ADMIN_ROLE_IDS=123456789,987654321
 ```env
 # Bot Settings
 COMMAND_PREFIX=!
-LOG_LEVEL=INFO
+LOG_LEVEL=INFO              # DEBUG for development, INFO for production
 MAX_COMMANDS_PER_USER=10
 WEBHOOK_TIMEOUT=30
 
-# Security
-ALLOW_LOCAL_WEBHOOKS=false
+# Security (IMPORTANT: Production should have ALLOW_LOCAL_WEBHOOKS=false)
+ALLOW_LOCAL_WEBHOOKS=false  # Set to true only for local development
 ENABLE_FILE_UPLOADS=true
 ENABLE_AUDIT_LOG=true
 
-# Rate Limiting
+# Rate Limiting (relaxed defaults for development)
 RATE_LIMIT_COMMAND_CREATION_PER_DAY=5
 RATE_LIMIT_COMMANDS_PER_HOUR=50
 
@@ -171,6 +185,8 @@ RATE_LIMIT_COMMANDS_PER_HOUR=50
 BACKUP_RETENTION_DAYS=30
 AUTO_BACKUP_ENABLED=true
 ```
+
+See `.env.example` and `.env.dev.example` files for complete documentation and additional options.
 
 ## Local Development
 
@@ -316,21 +332,28 @@ server {
 # health-check.sh
 
 CONTAINER_NAME="discord-n8n-bot"
-HEALTH_URL="http://localhost:8080/health"
 
 if ! docker ps | grep -q $CONTAINER_NAME; then
     echo "Container not running"
     exit 1
 fi
 
-if ! curl -f $HEALTH_URL > /dev/null 2>&1; then
-    echo "Health check failed"
-    docker-compose restart bot
+# Check if bot is responding to ping command in Discord
+# Or check logs for recent activity
+RECENT_LOG_LINES=$(docker-compose logs --tail=1 bot 2>&1)
+
+if echo "$RECENT_LOG_LINES" | grep -q "ERROR"; then
+    echo "Bot errors detected"
     exit 1
 fi
 
 echo "Bot is healthy"
 ```
+
+For detailed health checks, monitor:
+- Bot logs: `docker-compose logs -f bot`
+- Discord connection: Watch for "ready" message in logs
+- Webhook connectivity: Use `!testwebhook` command in Discord
 
 ## Creating Your First Commands
 

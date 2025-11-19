@@ -15,9 +15,9 @@ A modular, secure, open-source Discord bot that allows non-technical users to cr
 - 🔒 **Security-First Design** - Input validation, SSRF protection, access control
 - 📊 **Admin Management** - Complete command lifecycle management
 - 🐳 **Docker Ready** - Production-ready containerization
-- 📝 **Comprehensive Logging** - Audit trails and monitoring
+- 📝 **Audit Logging** - Track admin actions and command execution
 - 🔄 **Hot Reloading** - Update commands without bot restart
-- 💾 **Backup & Restore** - Automatic backup of command configurations
+- 💾 **Backup Management** - Automatic backups with configurable retention
 
 ## 🚀 Quick Start
 
@@ -133,24 +133,51 @@ Usage: `!convert pdf` (attach file) or `!convert_url pdf <file_url>`
 
 ### Environment Variables
 
-Required variables:
-- `BOT_TOKEN` - Discord bot token
-- `N8N_BASE_URL` - n8n instance URL
+See `.env.example` for production configuration and `.env.dev.example` for development.
 
-Optional variables:
+**Required variables:**
+- `BOT_TOKEN` - Discord bot token
+- `N8N_BASE_URL` - n8n instance URL (HTTPS required in production)
+
+**Key optional variables:**
 - `COMMAND_PREFIX` - Command prefix (default: `!`)
-- `LOG_LEVEL` - Logging level (default: `INFO`)
+- `LOG_LEVEL` - Logging level: DEBUG, INFO, WARNING, ERROR, CRITICAL (default: `INFO`)
 - `MAX_COMMANDS_PER_USER` - Max custom commands per user (default: `10`)
 - `WEBHOOK_TIMEOUT` - Webhook timeout in seconds (default: `30`)
-- `ADMIN_ROLE_IDS` - Discord role IDs for admin access
-- `ALLOW_LOCAL_WEBHOOKS` - Allow localhost webhooks (development only)
+- `ADMIN_ROLE_IDS` - Discord role IDs for admin access (comma-separated)
+- `ALLOW_LOCAL_WEBHOOKS` - Allow localhost webhooks (development only, default: `false`)
+
+For a complete list and descriptions, see [Environment Variables Documentation](docs/ENV_VARIABLES.md).
+
+### Operational Constraints & Limits
+
+- **Rate Limiting**
+  - Command creation: 5 per user per day (configurable via `RATE_LIMIT_COMMAND_CREATION_PER_DAY`)
+  - General commands: 50 per user per hour (configurable via `RATE_LIMIT_COMMANDS_PER_HOUR`)
+
+- **File Uploads**
+  - Max file size: Limited by Discord API (8MB for most servers, 100MB for boosted servers)
+  - File upload feature controlled by `ENABLE_FILE_UPLOADS` setting
+
+- **Webhook Security**
+  - Private IP ranges blocked to prevent SSRF attacks (unless `ALLOW_LOCAL_WEBHOOKS=true` in dev)
+  - HTTPS enforced for production deployments
+  - Localhost and private IPs: 10.*, 192.168.*, 172.16-31.*
+
+- **Command Limits**
+  - Max custom commands per user: 10 (configurable via `MAX_COMMANDS_PER_USER`)
+  - Max webhook timeout: 300 seconds
+
+- **Backup & Retention**
+  - Automatic backups stored in `backups/` directory
+  - Retention: 30 days (configurable via `BACKUP_RETENTION_DAYS`)
+  - Manual backups via `!exportcommands` command
 
 ### Security Settings
 
-- `ALLOW_LOCAL_WEBHOOKS=false` - Prevents SSRF attacks
+- `ALLOW_LOCAL_WEBHOOKS=false` - Prevents SSRF attacks in production
 - `ENABLE_FILE_UPLOADS=true` - Control file upload features
-- `ENABLE_AUDIT_LOG=true` - Log admin actions
-- `RATE_LIMIT_COMMAND_CREATION_PER_DAY=5` - Prevent spam
+- `ENABLE_AUDIT_LOG=true` - Log admin actions for compliance/debugging
 
 ## 🏗️ Architecture
 

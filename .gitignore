@@ -41,6 +41,8 @@ venv.bak/
 
 # Environment Variables (CRITICAL - Contains secrets!)
 .env
+.env.dev
+.env.local
 
 # Logs
 logs/
