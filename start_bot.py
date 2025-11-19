@@ -1,9 +1,11 @@
 """
 Simple startup script for Discord n8n Bot
 """
-import sys
+
 import asyncio
+import sys
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Add project root to path
@@ -26,7 +28,7 @@ if __name__ == "__main__":
     print("🤖 Starting Discord n8n Bot...")
     print("📁 Project root:", project_root)
     print("=" * 50)
-    
+
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
@@ -34,5 +36,6 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"\n❌ Error starting bot: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

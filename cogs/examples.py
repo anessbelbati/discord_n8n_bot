@@ -7,8 +7,8 @@ import discord
 import requests
 from discord.ext import commands
 
+from bot.command_config import BotEmoji, CommandNames
 from bot.config import BotConfig
-from bot.command_config import CommandNames, BotEmoji
 from bot.utils import format_webhook_payload, safe_send_webhook
 
 
@@ -30,10 +30,7 @@ class ExampleCommands(commands.Cog):
     @commands.command(name=CommandNames.INFO)
     async def info(self, ctx):
         """Show detailed information about the bot."""
-        embed = discord.Embed(
-            title="🤖 Discord n8n Bot Information",
-            color=0x00ff00
-        )
+        embed = discord.Embed(title="🤖 Discord n8n Bot Information", color=0x00FF00)
 
         embed.add_field(name="🔧 Version", value="1.0.0", inline=True)
         embed.add_field(name="📊 Servers", value=str(len(self.bot.guilds)), inline=True)
@@ -47,7 +44,7 @@ class ExampleCommands(commands.Cog):
         embed.add_field(
             name="🌐 n8n Instance",
             value=self.config.N8N_BASE_URL or "Not configured",
-            inline=False
+            inline=False,
         )
 
         embed.add_field(
@@ -60,7 +57,7 @@ class ExampleCommands(commands.Cog):
                 "✅ Admin management\n"
                 "✅ Backup & restore"
             ),
-            inline=False
+            inline=False,
         )
 
         embed.set_footer(text="Use !help to see all available commands")
@@ -82,14 +79,18 @@ class ExampleCommands(commands.Cog):
             user_id=ctx.author.id,
             channel_id=ctx.channel.id,
             command="weather",
-            location=location
+            location=location,
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/weather")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if not success:
-            await ctx.send("❌ Weather service is currently unavailable. Please try again later.")
+            await ctx.send(
+                "❌ Weather service is currently unavailable. Please try again later."
+            )
 
     @commands.command(name="time")
     async def time(self, ctx, timezone: str = None):
@@ -107,14 +108,18 @@ class ExampleCommands(commands.Cog):
             user_id=ctx.author.id,
             channel_id=ctx.channel.id,
             command="time",
-            timezone=timezone
+            timezone=timezone,
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/time")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if not success:
-            await ctx.send("❌ Time service is currently unavailable. Please try again later.")
+            await ctx.send(
+                "❌ Time service is currently unavailable. Please try again later."
+            )
 
     @commands.command(name="quote")
     async def quote(self, ctx, category: str = None):
@@ -132,14 +137,18 @@ class ExampleCommands(commands.Cog):
             user_id=ctx.author.id,
             channel_id=ctx.channel.id,
             command="quote",
-            category=category
+            category=category,
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/quote")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if not success:
-            await ctx.send("❌ Quote service is currently unavailable. Please try again later.")
+            await ctx.send(
+                "❌ Quote service is currently unavailable. Please try again later."
+            )
 
     @commands.command(name="calculate")
     async def calculate(self, ctx, expression: str):
@@ -159,14 +168,18 @@ class ExampleCommands(commands.Cog):
             user_id=ctx.author.id,
             channel_id=ctx.channel.id,
             command="calculate",
-            expression=expression
+            expression=expression,
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/calculate")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if not success:
-            await ctx.send("❌ Calculator service is currently unavailable. Please try again later.")
+            await ctx.send(
+                "❌ Calculator service is currently unavailable. Please try again later."
+            )
 
     @commands.command(name="translate")
     async def translate(self, ctx, text: str, target_lang: str = "en"):
@@ -187,14 +200,18 @@ class ExampleCommands(commands.Cog):
             channel_id=ctx.channel.id,
             command="translate",
             text=text,
-            target_language=target_lang
+            target_language=target_lang,
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/translate")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if not success:
-            await ctx.send("❌ Translation service is currently unavailable. Please try again later.")
+            await ctx.send(
+                "❌ Translation service is currently unavailable. Please try again later."
+            )
 
     @commands.command(name="testwebhook")
     async def test_webhook(self, ctx):
@@ -211,11 +228,13 @@ class ExampleCommands(commands.Cog):
             channel_id=ctx.channel.id,
             command="test_webhook",
             test=True,
-            timestamp=ctx.message.created_at.isoformat()
+            timestamp=ctx.message.created_at.isoformat(),
         )
 
         webhook_url = self.config.get_n8n_webhook_url("webhook/test")
-        success = await safe_send_webhook(webhook_url, payload, self.config.WEBHOOK_TIMEOUT)
+        success = await safe_send_webhook(
+            webhook_url, payload, self.config.WEBHOOK_TIMEOUT
+        )
 
         if success:
             await ctx.send("✅ Webhook test successful! n8n is reachable.")
@@ -233,7 +252,7 @@ class ExampleCommands(commands.Cog):
         embed = discord.Embed(
             title="📚 Example n8n Workflows",
             description="Here are some example n8n workflow configurations for common use cases:",
-            color=0x00ff00
+            color=0x00FF00,
         )
 
         # Weather example
@@ -254,7 +273,7 @@ class ExampleCommands(commands.Cog):
                 "}\n"
                 "```"
             ),
-            inline=False
+            inline=False,
         )
 
         # File processing example
@@ -278,7 +297,7 @@ class ExampleCommands(commands.Cog):
                 "}\n"
                 "```"
             ),
-            inline=False
+            inline=False,
         )
 
         # Multi-parameter example
@@ -301,7 +320,7 @@ class ExampleCommands(commands.Cog):
                 "}\n"
                 "```"
             ),
-            inline=False
+            inline=False,
         )
 
         embed.set_footer(text="Use !addcommand to create commands for these workflows")

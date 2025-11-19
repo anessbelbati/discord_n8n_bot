@@ -3,15 +3,15 @@ Utility Functions Module
 Shared utility functions for logging, code generation, and common operations.
 """
 
+import asyncio
+import json
 import logging
 import os
-import json
 import shutil
-import asyncio
+import traceback
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, Any, List, Optional
-import traceback
+from typing import Any, Dict, List, Optional
 
 
 def setup_logging(log_level: str = "INFO") -> logging.Logger:
@@ -30,8 +30,8 @@ def setup_logging(log_level: str = "INFO") -> logging.Logger:
 
     # Configure logging format
     formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
     )
 
     # Set up root logger
@@ -49,14 +49,16 @@ def setup_logging(log_level: str = "INFO") -> logging.Logger:
 
     # File handler
     log_file = logs_dir / f"bot_{datetime.now().strftime('%Y%m%d')}.log"
-    file_handler = logging.FileHandler(log_file, encoding='utf-8')
+    file_handler = logging.FileHandler(log_file, encoding="utf-8")
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
 
     return logger
 
 
-def create_backup(backup_dir: Path, data: Dict[str, Any], backup_name: Optional[str] = None) -> Path:
+def create_backup(
+    backup_dir: Path, data: Dict[str, Any], backup_name: Optional[str] = None
+) -> Path:
     """
     Create a backup of command data.
 
@@ -76,7 +78,7 @@ def create_backup(backup_dir: Path, data: Dict[str, Any], backup_name: Optional[
 
     backup_file = backup_dir / backup_name
 
-    with open(backup_file, 'w', encoding='utf-8') as f:
+    with open(backup_file, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, default=str)
 
     return backup_file
@@ -99,7 +101,7 @@ def restore_backup(backup_file: Path) -> Dict[str, Any]:
     if not backup_file.exists():
         raise FileNotFoundError(f"Backup file not found: {backup_file}")
 
-    with open(backup_file, 'r', encoding='utf-8') as f:
+    with open(backup_file, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -145,7 +147,7 @@ def generate_code_from_template(template_path: Path, **kwargs) -> str:
     if not template_path.exists():
         raise FileNotFoundError(f"Template file not found: {template_path}")
 
-    with open(template_path, 'r', encoding='utf-8') as f:
+    with open(template_path, "r", encoding="utf-8") as f:
         template = f.read()
 
     try:
@@ -183,10 +185,12 @@ def truncate_string(text: str, max_length: int, suffix: str = "...") -> str:
     if len(text) <= max_length:
         return text
 
-    return text[:max_length - len(suffix)] + suffix
+    return text[: max_length - len(suffix)] + suffix
 
 
-def format_webhook_payload(user_name: str, user_id: int, channel_id: int, command: str, **kwargs) -> Dict[str, Any]:
+def format_webhook_payload(
+    user_name: str, user_id: int, channel_id: int, command: str, **kwargs
+) -> Dict[str, Any]:
     """
     Create a standardized webhook payload for n8n.
 
@@ -214,7 +218,9 @@ def format_webhook_payload(user_name: str, user_id: int, channel_id: int, comman
     return payload
 
 
-async def safe_send_webhook(url: str, payload: Dict[str, Any], timeout: int = 30) -> bool:
+async def safe_send_webhook(
+    url: str, payload: Dict[str, Any], timeout: int = 30
+) -> bool:
     """
     Safely send a webhook request with error handling.
 
@@ -229,7 +235,9 @@ async def safe_send_webhook(url: str, payload: Dict[str, Any], timeout: int = 30
     import aiohttp
 
     try:
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout)) as session:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=timeout)
+        ) as session:
             async with session.post(url, json=payload) as response:
                 return response.status < 400
     except asyncio.TimeoutError:
@@ -240,7 +248,9 @@ async def safe_send_webhook(url: str, payload: Dict[str, Any], timeout: int = 30
         return False
 
 
-def extract_command_info(message_content: str, prefix: str = "!") -> tuple[str, List[str]]:
+def extract_command_info(
+    message_content: str, prefix: str = "!"
+) -> tuple[str, List[str]]:
     """
     Extract command name and arguments from a Discord message.
 
@@ -255,7 +265,7 @@ def extract_command_info(message_content: str, prefix: str = "!") -> tuple[str, 
         return "", []
 
     # Remove prefix and split
-    parts = message_content[len(prefix):].strip().split()
+    parts = message_content[len(prefix) :].strip().split()
     if not parts:
         return "", []
 
@@ -265,7 +275,9 @@ def extract_command_info(message_content: str, prefix: str = "!") -> tuple[str, 
     return command, args
 
 
-def create_embed(title: str, description: str = "", color: int = 0x00ff00, **kwargs) -> Dict[str, Any]:
+def create_embed(
+    title: str, description: str = "", color: int = 0x00FF00, **kwargs
+) -> Dict[str, Any]:
     """
     Create a Discord embed dictionary.
 
@@ -294,7 +306,9 @@ def create_embed(title: str, description: str = "", color: int = 0x00ff00, **kwa
     return embed
 
 
-def log_admin_action(user_id: int, username: str, action: str, details: str = ""):
+def log_admin_action(
+    user_id: int, username: str, action: str, details: str = "", config=None
+):
     """
     Log an admin action for audit purposes.
 
@@ -303,9 +317,20 @@ def log_admin_action(user_id: int, username: str, action: str, details: str = ""
         username: Discord username
         action: Action performed
         details: Additional details
+        config: BotConfig instance (optional, if not provided will import)
     """
+    if config is None:
+        from bot.config import BotConfig
+
+        config = BotConfig()
+
+    if not config.ENABLE_AUDIT_LOG:
+        return
+
     logger = logging.getLogger("admin_audit")
-    logger.info(f"Admin Action - User: {username} ({user_id}), Action: {action}, Details: {details}")
+    logger.info(
+        f"Admin Action - User: {username} ({user_id}), Action: {action}, Details: {details}"
+    )
 
 
 def handle_exception(exc: Exception, context: str = "") -> str:
@@ -353,7 +378,8 @@ class RateLimiter:
 
         # Remove old entries
         self._limits[user_id] = [
-            timestamp for timestamp in self._limits[user_id]
+            timestamp
+            for timestamp in self._limits[user_id]
             if now - timestamp < time_window
         ]
 
@@ -377,8 +403,7 @@ class RateLimiter:
 
         for user_id in list(self._limits.keys()):
             self._limits[user_id] = [
-                timestamp for timestamp in self._limits[user_id]
-                if timestamp > cutoff
+                timestamp for timestamp in self._limits[user_id] if timestamp > cutoff
             ]
 
             if not self._limits[user_id]:

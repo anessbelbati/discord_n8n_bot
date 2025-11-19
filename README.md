@@ -11,13 +11,14 @@ A modular, secure, open-source Discord bot that allows non-technical users to cr
 
 - 🔧 **Dynamic Command Creation** - Create new Discord commands without writing code
 - 🌐 **n8n Integration** - Seamless webhook communication with n8n workflows
-- 📁 **File Upload Support** - Handle file attachments in commands
+- 📁 **File Upload Support** - Handle file attachments in commands (optional)
 - 🔒 **Security-First Design** - Input validation, SSRF protection, access control
 - 📊 **Admin Management** - Complete command lifecycle management
+- 🚦 **Usage Controls** - Per-user quotas, hourly rate limits, toggleable audit logging
 - 🐳 **Docker Ready** - Production-ready containerization
 - 📝 **Comprehensive Logging** - Audit trails and monitoring
 - 🔄 **Hot Reloading** - Update commands without bot restart
-- 💾 **Backup & Restore** - Automatic backup of command configurations
+- 💾 **Backup & Restore** - Automatic and on-demand backups of command configurations
 
 ## 🚀 Quick Start
 
@@ -123,7 +124,7 @@ Usage: `!invoice INV-12345`
 ```
 Usage: `!report sales 2024-01`
 
-**File Upload Command:**
+**File Upload Command:** *(requires `ENABLE_FILE_UPLOADS=true`)*
 ```bash
 !addfilecommand convert https://n8n.example.com/webhook/convert output_format
 ```
@@ -141,16 +142,29 @@ Optional variables:
 - `COMMAND_PREFIX` - Command prefix (default: `!`)
 - `LOG_LEVEL` - Logging level (default: `INFO`)
 - `MAX_COMMANDS_PER_USER` - Max custom commands per user (default: `10`)
+- `RATE_LIMIT_COMMANDS_PER_HOUR` - Max commands per hour for non-admins (default: `50`)
+- `RATE_LIMIT_COMMAND_CREATION_PER_DAY` - Max commands created per day (default: `5`)
 - `WEBHOOK_TIMEOUT` - Webhook timeout in seconds (default: `30`)
 - `ADMIN_ROLE_IDS` - Discord role IDs for admin access
 - `ALLOW_LOCAL_WEBHOOKS` - Allow localhost webhooks (development only)
 
-### Security Settings
+### Security & Feature Flags
 
 - `ALLOW_LOCAL_WEBHOOKS=false` - Prevents SSRF attacks
-- `ENABLE_FILE_UPLOADS=true` - Control file upload features
-- `ENABLE_AUDIT_LOG=true` - Log admin actions
-- `RATE_LIMIT_COMMAND_CREATION_PER_DAY=5` - Prevent spam
+- `ENABLE_FILE_UPLOADS=true` - Enable/disable file upload commands
+- `ENABLE_AUDIT_LOG=true` - Enable/disable admin action audit logging
+- `AUTO_BACKUP_ENABLED=true` - Enable/disable automatic daily backups
+- `BACKUP_RETENTION_DAYS=30` - Days to retain backup files
+
+### Rate Limits & Quotas
+
+The bot enforces several limits to prevent abuse:
+- **Per-user command limit**: Each user can create up to `MAX_COMMANDS_PER_USER` commands (default: 10)
+- **Hourly rate limit**: Non-admin users are limited to `RATE_LIMIT_COMMANDS_PER_HOUR` commands per hour (default: 50)
+- **Command creation limit**: Admins are limited to `RATE_LIMIT_COMMAND_CREATION_PER_DAY` command creations per day (default: 5)
+- Admins and bot owners bypass hourly rate limits but not per-user quotas
+
+Set any rate limit to `0` or negative to disable it.
 
 ## 🏗️ Architecture
 

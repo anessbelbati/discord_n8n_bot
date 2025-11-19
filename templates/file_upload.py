@@ -4,8 +4,9 @@ Generated on: {timestamp}
 Description: {description}
 """
 
-import discord
 import os
+
+import discord
 import requests
 from discord.ext import commands
 
@@ -30,6 +31,10 @@ class {class_name}(commands.Cog):
         Args:
 {param_help_text}
         """
+        if not self.config.ENABLE_FILE_UPLOADS:
+            await ctx.send("❌ File upload commands are disabled by the bot administrator.")
+            return
+
         # Check if file is attached
         if not ctx.message.attachments:
             await ctx.send("❌ Please attach a file to this command.")
@@ -107,6 +112,10 @@ class {class_name}(commands.Cog):
             file_url: URL to the file to process
 {param_help_text_extra}
         """
+        if not self.config.ENABLE_FILE_UPLOADS:
+            await ctx.send("❌ File upload commands are disabled by the bot administrator.")
+            return
+
         # Validate URL
         if not file_url or not file_url.strip():
             await ctx.send("❌ File URL cannot be empty.")

@@ -172,6 +172,19 @@ BACKUP_RETENTION_DAYS=30
 AUTO_BACKUP_ENABLED=true
 ```
 
+### 5. Quotas, Rate Limits & Backups
+
+The bot enforces multiple protective controls out-of-the-box:
+
+- **Per-user command quota** (`MAX_COMMANDS_PER_USER`): limits how many custom commands a single admin can own.
+- **Hourly execution limit** (`RATE_LIMIT_COMMANDS_PER_HOUR`): caps how many commands non-admin users can run every hour. Owners/admins bypass this limit.
+- **Daily creation limit** (`RATE_LIMIT_COMMAND_CREATION_PER_DAY`): slows runaway command creation.
+- **File uploads toggle** (`ENABLE_FILE_UPLOADS`): disable all file upload command creation and execution when set to `false`.
+- **Audit logging** (`ENABLE_AUDIT_LOG`): turn admin action logging on/off without code changes.
+- **Automatic backups** (`AUTO_BACKUP_ENABLED`): when enabled, the bot snapshots the full custom command registry after modifications and via a scheduled task. Use `BACKUP_RETENTION_DAYS` to trim old snapshots.
+
+Set any rate limit to `0` to disable it entirely.
+
 ## Local Development
 
 ### 1. Python Setup

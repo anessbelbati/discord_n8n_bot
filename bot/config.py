@@ -3,8 +3,8 @@ Configuration Management Module
 Handles loading and validating all environment variables and configuration.
 """
 
-import os
 import logging
+import os
 from typing import List, Optional
 from urllib.parse import urlparse
 
@@ -33,24 +33,38 @@ class BotConfig:
 
         # Security configuration
         admin_roles = os.getenv("ADMIN_ROLE_IDS", "").split(",")
-        self.ADMIN_ROLE_IDS = {int(role.strip()) for role in admin_roles if role.strip()}
+        self.ADMIN_ROLE_IDS = {
+            int(role.strip()) for role in admin_roles if role.strip()
+        }
 
         allowed_guilds = os.getenv("ALLOWED_GUILD_IDS", "").split(",")
-        self.ALLOWED_GUILD_IDS = {int(guild.strip()) for guild in allowed_guilds if guild.strip()}
+        self.ALLOWED_GUILD_IDS = {
+            int(guild.strip()) for guild in allowed_guilds if guild.strip()
+        }
 
-        self.ALLOW_LOCAL_WEBHOOKS = os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        self.ALLOW_LOCAL_WEBHOOKS = (
+            os.getenv("ALLOW_LOCAL_WEBHOOKS", "false").lower() == "true"
+        )
 
         # Feature flags
-        self.ENABLE_FILE_UPLOADS = os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        self.ENABLE_FILE_UPLOADS = (
+            os.getenv("ENABLE_FILE_UPLOADS", "true").lower() == "true"
+        )
         self.ENABLE_AUDIT_LOG = os.getenv("ENABLE_AUDIT_LOG", "true").lower() == "true"
 
         # Backup configuration
         self.BACKUP_RETENTION_DAYS = int(os.getenv("BACKUP_RETENTION_DAYS", "30"))
-        self.AUTO_BACKUP_ENABLED = os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        self.AUTO_BACKUP_ENABLED = (
+            os.getenv("AUTO_BACKUP_ENABLED", "true").lower() == "true"
+        )
 
         # Rate limiting
-        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50"))
-        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5"))
+        self.RATE_LIMIT_COMMANDS_PER_HOUR = int(
+            os.getenv("RATE_LIMIT_COMMANDS_PER_HOUR", "50")
+        )
+        self.RATE_LIMIT_COMMAND_CREATION_PER_DAY = int(
+            os.getenv("RATE_LIMIT_COMMAND_CREATION_PER_DAY", "5")
+        )
 
     def _validate_config(self):
         """Validate all configuration values."""
@@ -84,7 +98,9 @@ class BotConfig:
             errors.append("Local webhooks not allowed in production mode")
 
         if errors:
-            error_msg = "Configuration validation failed:\n" + "\n".join(f"- {error}" for error in errors)
+            error_msg = "Configuration validation failed:\n" + "\n".join(
+                f"- {error}" for error in errors
+            )
             logging.critical(error_msg)
             raise ValueError(error_msg)
 

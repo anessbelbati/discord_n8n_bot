@@ -2,11 +2,12 @@
 Pytest configuration and shared fixtures
 """
 
-import pytest
 import os
 import sys
 from pathlib import Path
-from unittest.mock import Mock, AsyncMock
+from unittest.mock import AsyncMock, Mock
+
+import pytest
 
 # Add bot directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -33,20 +34,20 @@ def mock_discord_context():
     ctx.author.name = "TestUser"
     ctx.author.roles = []
     ctx.author.guild_permissions.administrator = False
-    
+
     ctx.guild = Mock()
     ctx.guild.id = 987654321
-    
+
     ctx.channel = Mock()
     ctx.channel.id = 111222333
-    
+
     ctx.message = Mock()
     ctx.message.created_at = Mock()
     ctx.message.created_at.isoformat = Mock(return_value="2024-01-01T00:00:00")
     ctx.message.attachments = []
-    
+
     ctx.send = AsyncMock()
-    
+
     return ctx
 
 
@@ -59,15 +60,15 @@ def mock_discord_bot():
     bot.logger.error = Mock()
     bot.logger.warning = Mock()
     bot.logger.debug = Mock()
-    
+
     bot.latency = 0.05
     bot.user = Mock()
     bot.user.name = "TestBot"
     bot.user.id = 999888777
-    
+
     bot.guilds = []
     bot.users = []
-    
+
     return bot
 
 
@@ -76,11 +77,11 @@ def temp_test_dir(tmp_path):
     """Create temporary directory for testing file operations."""
     test_dir = tmp_path / "test_data"
     test_dir.mkdir()
-    
+
     # Create subdirectories
     (test_dir / "logs").mkdir()
     (test_dir / "backups").mkdir()
     (test_dir / "data").mkdir()
     (test_dir / "cogs").mkdir()
-    
+
     return test_dir
