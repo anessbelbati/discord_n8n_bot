@@ -484,10 +484,28 @@ docker-compose up -d
 
 ## Next Steps
 
+### 🚨 Production Deployment Quality Gate
+**Before deploying to production, complete the mandatory quality review:**
+
+1. **[Quality Assessment Report](QUALITY_ASSESSMENT.md)** - Review current quality status
+2. **[Release Checklist](../PROJECT_DOCUMENTATION.md#deployment-checklist)** - Complete deployment checklist
+3. Verify all quality gates are passed before proceeding
+
+### Post-Setup Activities
+
 - **Explore Examples**: Check `examples/n8n-workflows.json`
 - **Customize Commands**: Use `!addcommand` to create custom workflows
 - **Set Up Monitoring**: Configure logging and alerts
 - **Scale Deployment**: Add load balancing if needed
 - **Security Review**: Review security best practices
+- **Regular Quality Checks**: Update quality assessment before each release
+
+### Quality Maintenance
+
+To maintain high quality standards:
+- Review [Quality Assessment Report](QUALITY_ASSESSMENT.md) monthly
+- Update assessment before each release
+- Address any identified quality issues promptly
+- Monitor test coverage and security scan results
 
 For more advanced configurations and use cases, see the [Advanced Configuration](advanced-configuration.md) guide.

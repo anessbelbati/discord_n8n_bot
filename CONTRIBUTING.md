@@ -264,13 +264,26 @@ We use [Semantic Versioning](https://semver.org/):
 
 ### Release Checklist
 
-1. **Update Version**: Update version in `__init__.py`
-2. **Update Changelog**: Add changes to `CHANGELOG.md`
-3. **Run Tests**: Ensure all tests pass
-4. **Documentation**: Update documentation
-5. **Security Review**: Perform security check
-6. **Create Tag**: `git tag v1.0.0`
-7. **Push Tag**: `git push origin v1.0.0`
+**🚨 IMPORTANT: Quality Gate Requirement**
+Before creating any release, you MUST complete the [Quality Assessment Report](docs/QUALITY_ASSESSMENT.md) review process.
+
+**Pre-Release Quality Check:**
+1. **[Quality Assessment](docs/QUALITY_ASSESSMENT.md)** - Complete and update quality assessment
+2. **Update Version**: Update version in `__init__.py`
+3. **Update Changelog**: Add changes to `CHANGELOG.md`
+4. **Run Tests**: Ensure all tests pass (68/68)
+5. **Check Coverage**: Verify test coverage meets requirements
+6. **Security Review**: Run security scans (bandit, safety)
+7. **Documentation**: Update documentation
+8. **Create Tag**: `git tag v1.0.0`
+9. **Push Tag**: `git push origin v1.0.0`
+
+**Quality Gate Requirements:**
+- Overall quality score >= 8.0/10
+- No critical security issues
+- All tests passing
+- Documentation up to date
+- No outstanding blockers
 
 ## 🤝 Community Guidelines
 

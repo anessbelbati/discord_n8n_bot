@@ -527,6 +527,7 @@ services:
 1. **CHANGELOG.md** - Version history and release notes
 2. **Architecture Documentation** - Design decisions and patterns
 3. **Security Documentation** - Security features and best practices
+4. **Quality Assessment Report** (`docs/QUALITY_ASSESSMENT.md`) - Comprehensive quality analysis and release readiness
 
 ### Configuration Documentation
 
@@ -536,7 +537,15 @@ services:
 
 ## Deployment Checklist
 
-### Pre-Deployment
+### 🚨 IMPORTANT: Quality Gate Requirement
+**Before proceeding with deployment, you MUST review the [Quality Assessment Report](docs/QUALITY_ASSESSMENT.md)** to ensure the project meets release readiness standards.
+
+### Pre-Deployment Quality Check
+- [ ] **Review Quality Assessment Report** - [docs/QUALITY_ASSESSMENT.md](docs/QUALITY_ASSESSMENT.md)
+- [ ] Verify overall quality score >= 8.0/10
+- [ ] Confirm no critical security issues
+- [ ] Check test coverage meets minimum requirements
+- [ ] Validate all remediation items are addressed
 
 #### Configuration
 - [ ] Set up Discord bot application
