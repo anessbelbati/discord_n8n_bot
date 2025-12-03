@@ -1,0 +1,22 @@
+# Testing Dependencies
+
+# Core testing framework
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+
+# Mocking and fixtures
+pytest-mock>=3.11.0
+responses>=0.23.0
+
+# Coverage reporting
+pytest-cov>=4.1.0
+coverage>=7.2.0
+
+# HTTP testing
+aioresponses>=0.7.4
+
+# Discord.py testing utilities
+discord.py[test]>=2.3.0
+
+# Async testing helpers
+asynctest>=0.13.0

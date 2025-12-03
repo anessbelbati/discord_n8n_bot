@@ -1,4 +1,4 @@
-﻿"""
+"""
 Example Commands Cog
 Provides example commands to demonstrate n8n integration capabilities.
 """
@@ -22,21 +22,6 @@ class ExampleCommands(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = BotConfig()
-
-    async def cog_load(self):
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.PING)
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.INFO)
-
-        self.bot.tree.add_command(self.ping_slash)
-        self.bot.tree.add_command(self.info_slash)
-
-    async def cog_unload(self):
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.PING)
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.INFO)
 
     async def ping(self, ctx):
         """Check bot connection and response time."""

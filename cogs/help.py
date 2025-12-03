@@ -1,4 +1,4 @@
-﻿"""
+"""
 Help System Cog
 Provides comprehensive help information for all bot commands.
 """
@@ -18,15 +18,6 @@ class HelpSystem(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self.config = BotConfig()
-
-    async def cog_load(self):
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.HELP)
-        self.bot.tree.add_command(self.help_slash)
-
-    async def cog_unload(self):
-        with suppress(KeyError):
-            self.bot.tree.remove_command(CommandNames.HELP)
 
     async def help_command(self, ctx, command_name: str = None):
         if command_name:

@@ -76,21 +76,30 @@ class WorkflowVisualizer:
 
     def generate_mermaid_diagram(
         self,
+        workflow_id: str,
         workflow_name: str,
         nodes: List[Dict],
         connections: Dict,
-        style: str = "LR",
+        style: str = "TD",
     ) -> str:
         """Generate a Mermaid.js flowchart diagram from workflow data."""
+        if not nodes:
+            lines = ["```mermaid", f"graph {style}"]
+            empty_id = workflow_name.replace(" ", "").replace("-", "")
+            lines.append(f'    {empty_id}["No nodes found"]')
+            lines.append("```")
+            return "\n".join(lines)
+            
         node_map = {node["name"]: node for node in nodes}
         lines = ["```mermaid", f"graph {style}"]
 
         node_ids: Dict[str, str] = {}
         for idx, node in enumerate(nodes):
-            node_id = f"N{idx}"
-            node_ids[node["name"]] = node_id
-
             node_name = node["name"]
+            # Create clean node ID from name
+            node_id = node_name.replace(" ", "").replace("-", "")
+            node_ids[node_name] = node_id
+
             node_type = node.get("type", "default").lower()
             disabled = node.get("disabled", False)
 
@@ -98,15 +107,11 @@ class WorkflowVisualizer:
 
             if "trigger" in node_type or "webhook" in node_type:
                 shape_start, shape_end = "([", "])"  # Stadium shape
-            elif "if" in node_type or "switch" in node_type:
-                shape_start, shape_end = "{", "}"  # Diamond shape
-            elif disabled:
-                shape_start, shape_end = "[[", "]]"  # Subroutine shape (disabled)
             else:
                 shape_start, shape_end = "[", "]"  # Rectangle shape
 
             status_icon = BotEmoji.ERROR if disabled else BotEmoji.SUCCESS
-            label = f"{status_icon} {icon} {node_name}"
+            label = f"{icon} {node_name}"
             lines.append(f'    {node_id}{shape_start}"{label}"{shape_end}')
 
         for source_name, outputs in connections.items():
@@ -147,8 +152,16 @@ class WorkflowVisualizer:
         for node_name, node_id in node_ids.items():
             node = node_map.get(node_name, {})
             node_type = node.get("type", "default").lower()
-            style = self._get_mermaid_style(node_type)
-            lines.append(f"    style {node_id} {style}")
+            disabled = node.get("disabled", False)
+            style_def = self._get_mermaid_style(node_type)
+            lines.append(f"    style {node_id} {style_def}")
+            
+        # Add disabled class styling
+        disabled_nodes = [node_ids[node["name"]] for node in nodes if node.get("disabled", False)]
+        if disabled_nodes:
+            lines.append("    classDef disabled fill:#f9f9f9,stroke:#999,stroke-dasharray: 5 5")
+            for node_id in disabled_nodes:
+                lines.append(f"    class {node_id} disabled")
 
         lines.append("```")
         return "\n".join(lines)
@@ -201,18 +214,18 @@ class WorkflowVisualizer:
         html = html.replace("{{ACTIVE_NODES}}", str(active_nodes))
         html = html.replace("{{MAX_DEPTH}}", str(max_depth))
         html = html.replace("{{NODE_LEGEND}}", legend_items)
+        html = html.replace("{{LEGEND_ITEMS}}", legend_items)
 
         if output_path is None:
-            output_dir = Path(__file__).parent.parent / "exports"
-            output_dir.mkdir(exist_ok=True)
-            safe_name = "".join(char for char in workflow_name if char.isalnum() or char in (" ", "-", "_")).rstrip()
-            output_path = output_dir / f"{safe_name}_visualization.html"
-
-        Path(output_path).write_text(html, encoding="utf-8")
-        logger.info("Generated HTML visualization: %s", output_path)
-        return str(output_path)
+            return html
+        else:
+            Path(output_path).write_text(html, encoding="utf-8")
+            logger.info("Generated HTML visualization: %s", output_path)
+            return str(output_path)
 
     def _get_node_icon(self, node_type: str) -> str:
+        if not node_type:
+            return self.NODE_ICONS["default"]
         node_type_lower = node_type.lower()
         for key, icon in self.NODE_ICONS.items():
             if key in node_type_lower:
@@ -227,6 +240,8 @@ class WorkflowVisualizer:
         return self.MERMAID_STYLES["default"]
 
     def _extract_connections(self, outputs: Dict) -> List[str]:
+        if not outputs or not isinstance(outputs, dict):
+            return []
         targets: List[str] = []
         for output_arrays in outputs.values():
             if isinstance(output_arrays, list):
@@ -238,30 +253,38 @@ class WorkflowVisualizer:
         return targets
 
     def _calculate_max_depth(self, nodes: List[Dict], connections: Dict) -> int:
+        if not nodes:
+            return 0
+            
         graph: Dict[str, List[str]] = {}
         for source, outputs in connections.items():
             graph[source] = self._extract_connections(outputs)
 
         all_targets = {target for targets in graph.values() for target in targets}
         start_nodes = [node["name"] for node in nodes if node["name"] not in all_targets]
+        
         if not start_nodes:
-            return 0
+            # If no start nodes found, all nodes are part of cycles or isolated
+            return 0 if not connections else 1
 
         max_depth = 0
-        visited: set[str] = set()
-
-        def dfs(node_name: str, depth: int) -> None:
-            nonlocal max_depth
+        
+        def dfs(node_name: str, depth: int, visited: set[str]) -> int:
             if node_name in visited:
-                return
+                return depth  # Stop at cycles
+            
             visited.add(node_name)
-            max_depth = max(max_depth, depth)
-
+            current_max = depth
+            
             for target in graph.get(node_name, []):
-                dfs(target, depth + 1)
+                target_depth = dfs(target, depth + 1, visited.copy())
+                current_max = max(current_max, target_depth)
+            
+            return current_max
 
         for start in start_nodes:
-            dfs(start, 0)
+            depth = dfs(start, 1, set())  # Start counting from 1
+            max_depth = max(max_depth, depth)
 
         return max_depth
 
@@ -295,9 +318,12 @@ class WorkflowVisualizer:
         visited: set[str] = set()
 
         def show_flow(node_name: str, prefix: str = "", depth: int = 0) -> None:
-            if depth > 5 or node_name in visited:
-                if node_name in visited:
-                    lines.append(f"{prefix}...{node_name} (cycle)")
+            if depth > 5:
+                lines.append(f"{prefix}... (max depth reached)")
+                return
+            
+            if node_name in visited:
+                lines.append(f"{prefix}...{node_name} (cycle)")
                 return
 
             visited.add(node_name)
@@ -310,8 +336,7 @@ class WorkflowVisualizer:
             for idx, target in enumerate(targets):
                 connector = "`- " if idx == len(targets) - 1 else "|- "
                 child_prefix = prefix + ("   " if idx == len(targets) - 1 else "|  ")
-                lines.append(f"{prefix}{connector}{target}")
-                show_flow(target, child_prefix, depth + 1)
+                show_flow(target, f"{prefix}{connector}", depth + 1)
 
         for start in start_nodes[:3]:
             show_flow(start)
@@ -319,6 +344,12 @@ class WorkflowVisualizer:
 
         if len(start_nodes) > 3:
             lines.append(f"... and {len(start_nodes) - 3} more entry point(s)")
+        elif len(start_nodes) == 0 and nodes:
+            # Handle case where all nodes are in cycles (no entry points)
+            lines.append("Detected circular workflow:")
+            # Pick the first node to start traversal and detect cycles
+            first_node = nodes[0]["name"]
+            show_flow(first_node)
 
         return "\n".join(lines).strip()
 

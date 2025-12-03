@@ -1,6 +1,6 @@
 """
 Permission Decorators and Hooks
-Automatic permission checking for commands
+Automatic permission checking for commands with correlation ID tracking
 """
 
 import functools
@@ -8,6 +8,8 @@ import logging
 from discord.ext import commands
 
 from bot.permissions import PermissionsManager
+from bot.logging_config import set_correlation_id, get_correlation_id
+from bot.metrics import metrics_collector
 
 
 # Global permissions manager instance
@@ -74,10 +76,18 @@ async def setup_permission_hooks(bot):
     @bot.check
     async def global_permission_check(ctx):
         """Global check that runs for all commands."""
+        # Set correlation ID for this command interaction
+        correlation_id = set_correlation_id()
+        
         command_name = ctx.command.name if ctx.command else None
         
         if not command_name:
             return True
+        
+        logger.info(
+            f"Processing command '{command_name}' from user {ctx.author} (ID: {ctx.author.id}) "
+            f"in channel {ctx.channel.id}"
+        )
         
         # Skip permission check for admin commands
         admin_commands = [

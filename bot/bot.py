@@ -22,7 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from command_config import BotSettings  # noqa: E402
 from config import BotConfig  # noqa: E402
-from utils import setup_logging  # noqa: E402
+from logging_config import setup_logging, set_correlation_id  # noqa: E402
+from bot.metrics import metrics_collector  # noqa: E402
 
 
 class DiscordN8nBot(commands.Bot):
@@ -41,7 +42,7 @@ class DiscordN8nBot(commands.Bot):
             help_command=None,
         )
 
-        self.logger = setup_logging(self.config.LOG_LEVEL)
+        self.logger = setup_logging()
 
         self.n8n_command_group = app_commands.Group(
             name="n8n",
@@ -77,6 +78,21 @@ class DiscordN8nBot(commands.Bot):
         """Set up the bot before connecting to Discord."""
         self.logger.info("Setting up Discord n8n Bot...")
 
+        # Initialize metrics
+        metrics_collector.set_bot_info(
+            version="1.0.0",  # TODO: Get from version file
+            environment=os.getenv("ENVIRONMENT", "development"),
+            command_prefix=self.config.COMMAND_PREFIX
+        )
+        
+        # Start metrics server if enabled
+        metrics_port = int(os.getenv("METRICS_PORT", "8000"))
+        if os.getenv("ENABLE_METRICS", "true").lower() == "true":
+            if metrics_collector.start_metrics_server(metrics_port):
+                self.logger.info(f"Metrics server started on port {metrics_port}")
+            else:
+                self.logger.warning("Failed to start metrics server")
+
         from permission_hooks import setup_permission_hooks
 
         await setup_permission_hooks(self)
@@ -99,6 +115,11 @@ class DiscordN8nBot(commands.Bot):
         for cog_file in cogs_dir.glob("*.py"):
             if cog_file.name.startswith("__"):
                 continue
+            
+            # Skip backup files and utility files that aren't proper cogs
+            if any(skip_pattern in cog_file.name for skip_pattern in ["_backup", "_old", "admin_utils"]):
+                self.logger.info("Skipping non-cog file: %s", cog_file.name)
+                continue
 
             cog_name = f"cogs.{cog_file.stem}"
             try:
@@ -118,6 +139,10 @@ class DiscordN8nBot(commands.Bot):
         self.logger.info("Bot ready: %s", self.user.name)
         self.logger.info("Logged in as %s", self.user.id)
         self.logger.info("Connected to %d servers", len(self.guilds))
+
+        # Update metrics
+        metrics_collector.set_active_connections(len(self.guilds))
+        metrics_collector.update_uptime()
 
         await self.change_presence(
             activity=discord.Activity(
@@ -147,6 +172,11 @@ class DiscordN8nBot(commands.Bot):
         """Handle application command errors."""
         self.logger.error("Tree error: %s", error, exc_info=True)
 
+        # Record error metrics
+        command_name = interaction.command.name if interaction.command else "unknown"
+        error_type = type(error).__name__
+        metrics_collector.record_error("app_command", command_name, "error", str(error))
+
         if isinstance(error, discord.app_commands.errors.MissingPermissions):
             await interaction.response.send_message(
                 "You don't have permission to use this command.",
@@ -164,14 +194,17 @@ class DiscordN8nBot(commands.Bot):
         """Handle traditional command errors."""
         self.logger.error("Command error: %s", error, exc_info=True)
 
+        # Record error metrics
+        command_name = ctx.command.name if ctx.command else "unknown"
+        metrics_collector.record_error("command", command_name, "error", str(error))
+
         if self.analytics:
             try:
-                command_name = ctx.command.name if ctx.command else "unknown"
                 self.analytics.track_command(
                     command_name=command_name,
                     user_id=ctx.author.id,
                     success=False,
-                    error=str(error),
+                    error_type=str(error),
                 )
             except Exception as exc:  # pragma: no cover - defensive
                 self.logger.error("Failed to track command error: %s", exc, exc_info=True)

@@ -1,6 +1,6 @@
 """
 n8n API Client Module
-Provides async client for interacting with n8n REST API.
+Provides async client for interacting with n8n REST API with correlation ID tracking.
 """
 
 import aiohttp
@@ -9,6 +9,9 @@ import json
 import logging
 from typing import Dict, List, Optional, Any
 from pathlib import Path
+
+from bot.logging_config import get_correlation_id
+from bot.metrics import metrics_collector
 
 
 class N8nAPIError(Exception):
@@ -44,6 +47,14 @@ class N8nClient:
         }
         self.logger = logging.getLogger(__name__)
     
+    def _get_headers_with_correlation_id(self) -> Dict[str, str]:
+        """Get headers with correlation ID if available."""
+        headers = self.headers.copy()
+        correlation_id = get_correlation_id()
+        if correlation_id:
+            headers['X-Correlation-ID'] = correlation_id
+        return headers
+    
     async def test_connection(self) -> bool:
         """
         Test connectivity to n8n API.
@@ -52,13 +63,21 @@ class N8nClient:
             True if connection successful, False otherwise
         """
         try:
+            headers = self._get_headers_with_correlation_id()
+            self.logger.info("Testing n8n API connection")
+            
             async with aiohttp.ClientSession() as session:
                 async with session.get(
                     f"{self.base_url}/api/v1/workflows",
-                    headers=self.headers,
+                    headers=headers,
                     timeout=aiohttp.ClientTimeout(total=10)
                 ) as response:
-                    return response.status == 200
+                    success = response.status == 200
+                    if success:
+                        self.logger.info("n8n API connection test successful")
+                    else:
+                        self.logger.warning(f"n8n API connection test failed with status {response.status}")
+                    return success
         except Exception as e:
             self.logger.error(f"n8n connection test failed: {e}")
             return False
@@ -73,21 +92,23 @@ class N8nClient:
         Raises:
             N8nAPIError: If API request fails
         """
-        try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"{self.base_url}/api/v1/workflows",
-                    headers=self.headers,
-                    timeout=aiohttp.ClientTimeout(total=30)
-                ) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        return data.get('data', [])
-                    else:
-                        text = await response.text()
-                        raise N8nAPIError(response.status, text)
-        except aiohttp.ClientError as e:
-            raise N8nAPIError(500, f"Connection error: {str(e)}")
+        with metrics_collector.track_n8n_request("GET", "/api/v1/workflows"):
+            try:
+                headers = self._get_headers_with_correlation_id()
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        f"{self.base_url}/api/v1/workflows",
+                        headers=headers,
+                        timeout=aiohttp.ClientTimeout(total=30)
+                    ) as response:
+                        if response.status == 200:
+                            data = await response.json()
+                            return data.get('data', [])
+                        else:
+                            text = await response.text()
+                            raise N8nAPIError(response.status, text)
+            except aiohttp.ClientError as e:
+                raise N8nAPIError(500, f"Connection error: {str(e)}")
     
     async def get_workflow(self, workflow_id: str) -> Optional[Dict[str, Any]]:
         """
@@ -663,4 +684,13 @@ class N8nClient:
             Test webhook URL
         """
         return f"{self.base_url}/webhook-test/{workflow_id}"
+    
+    async def health_check(self) -> bool:
+        """
+        Check n8n API health status.
+        
+        Returns:
+            True if n8n API is healthy, False otherwise
+        """
+        return await self.test_connection()
 

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Admin Commands Cog
 Handles dynamic command creation and management with security and validation.
 """
@@ -61,7 +61,7 @@ class AdminCommands(commands.Cog):
             "quickcommand",
             "addfilecommand",
             "addasynccommand",
-            "commands",
+            "listcommands",
             "delete",
             "reload",
             "exportcommands",
@@ -72,15 +72,70 @@ class AdminCommands(commands.Cog):
             with suppress(KeyError):
                 group.remove_command(name)
 
-        group.add_command(self.add_command_slash)
-        group.add_command(self.quick_command_slash)
-        group.add_command(self.add_file_command_slash)
-        group.add_command(self.add_async_command_slash)
-        group.add_command(self.list_commands_slash)
-        group.add_command(self.remove_command_slash)
-        group.add_command(self.reload_cog_slash)
-        group.add_command(self.export_commands_slash)
-        group.add_command(self.cleanup_backups_slash)
+        # Create Command objects with proper names and descriptions
+        add_command_cmd = app_commands.Command(
+            name="addcommand",
+            description="Create a new custom command backed by an n8n webhook.",
+            callback=self.add_command_slash
+        )
+        
+        quick_command_cmd = app_commands.Command(
+            name="quickcommand",
+            description="Rapidly scaffold an n8n workflow and Discord command with optional flags.",
+            callback=self.quick_command_slash
+        )
+        
+        add_file_command_cmd = app_commands.Command(
+            name="addfilecommand",
+            description="Create a file-upload command mapped to an n8n webhook.",
+            callback=self.add_file_command_slash
+        )
+        
+        add_async_command_cmd = app_commands.Command(
+            name="addasynccommand",
+            description="Create an async command for long running workflows.",
+            callback=self.add_async_command_slash
+        )
+        
+        list_commands_cmd = app_commands.Command(
+            name="listcommands",
+            description="List all custom commands configured for this bot.",
+            callback=self.list_commands_slash
+        )
+        
+        remove_command_cmd = app_commands.Command(
+            name="delete",
+            description="Delete an existing custom command and optional workflow.",
+            callback=self.remove_command_slash
+        )
+        
+        reload_cog_cmd = app_commands.Command(
+            name="reload",
+            description="Reload bot cogs or a specific cog.",
+            callback=self.reload_cog_slash
+        )
+        
+        export_commands_cmd = app_commands.Command(
+            name="exportcommands",
+            description="Export all custom commands as a backup.",
+            callback=self.export_commands_slash
+        )
+        
+        cleanup_backups_cmd = app_commands.Command(
+            name="cleanupbackups",
+            description="Delete backup files older than the retention period.",
+            callback=self.cleanup_backups_slash
+        )
+
+        group.add_command(add_command_cmd)
+        group.add_command(quick_command_cmd)
+        group.add_command(add_file_command_cmd)
+        group.add_command(add_async_command_cmd)
+        group.add_command(list_commands_cmd)
+        group.add_command(remove_command_cmd)
+        group.add_command(reload_cog_cmd)
+        group.add_command(export_commands_cmd)
+        group.add_command(cleanup_backups_cmd)
 
         self.bot.logger.info("Admin slash commands registered")
 
@@ -945,7 +1000,6 @@ class AdminCommands(commands.Cog):
             error_msg = handle_exception(e, "cleanup_backups")
             await ctx.send(error_msg)
 
-    @app_commands.command(name="addcommand", description="Create a new custom command backed by an n8n webhook.")
     @app_commands.describe(
         command_name="Command name to register (letters, numbers, hyphens, underscores).",
         webhook_url="Full n8n webhook URL or relative endpoint.",
@@ -980,10 +1034,6 @@ class AdminCommands(commands.Cog):
 
         await self.add_command(ctx, command_name, webhook_url, *args)
 
-    @app_commands.command(
-        name="quickcommand",
-        description="Rapidly scaffold an n8n workflow and Discord command with optional flags.",
-    )
     @app_commands.describe(
         command_name="Command name to register.",
         additional_args="Optional flags and parameters, e.g. '--method=POST --type=embed query'.",
@@ -999,10 +1049,6 @@ class AdminCommands(commands.Cog):
         tokens = additional_args.split() if additional_args else []
         await self.quick_command(ctx, command_name, *tokens)
 
-    @app_commands.command(
-        name="addfilecommand",
-        description="Create a file-upload command mapped to an n8n webhook.",
-    )
     @app_commands.describe(
         command_name="Command name to register.",
         webhook_url="Full n8n webhook URL or relative endpoint.",
@@ -1035,10 +1081,6 @@ class AdminCommands(commands.Cog):
             args.extend(parameters.split())
         await self.add_file_command(ctx, command_name, webhook_url, *args)
 
-    @app_commands.command(
-        name="addasynccommand",
-        description="Create an async command for long running workflows.",
-    )
     @app_commands.describe(
         command_name="Command name to register.",
         webhook_url="Full n8n webhook URL or relative endpoint.",
@@ -1071,42 +1113,28 @@ class AdminCommands(commands.Cog):
             args.extend(parameters.split())
         await self.add_async_command(ctx, command_name, webhook_url, *args)
 
-    @app_commands.command(
-        name="commands",
-        description="List all custom commands configured for this bot.",
-    )
     async def list_commands_slash(self, interaction: discord.Interaction):
         await interaction.response.defer(thinking=True, ephemeral=True)
         ctx = await commands.Context.from_interaction(interaction)
         await self.list_commands(ctx)
 
-    @app_commands.command(
-        name="delete",
-        description="Delete an existing custom command and optional workflow.",
-    )
     @app_commands.describe(command_name="Name of the command to delete.")
     async def remove_command_slash(self, interaction: discord.Interaction, command_name: str):
         await interaction.response.defer(thinking=True)
         ctx = await commands.Context.from_interaction(interaction)
         await self.remove_command(ctx, command_name)
 
-    @app_commands.command(name="reload", description="Reload bot cogs or a specific cog.")
     @app_commands.describe(cog_name="Optional cog name to reload (defaults to all cogs).")
     async def reload_cog_slash(self, interaction: discord.Interaction, cog_name: Optional[str] = None):
         await interaction.response.defer(thinking=True)
         ctx = await commands.Context.from_interaction(interaction)
         await self.reload_cog(ctx, cog_name)
 
-    @app_commands.command(name="exportcommands", description="Export all custom commands as a backup.")
     async def export_commands_slash(self, interaction: discord.Interaction):
         await interaction.response.defer(thinking=True, ephemeral=True)
         ctx = await commands.Context.from_interaction(interaction)
         await self.export_commands(ctx)
 
-    @app_commands.command(
-        name="cleanupbackups",
-        description="Delete backup files older than the retention period.",
-    )
     @app_commands.describe(days="Optional retention period in days (default from settings).")
     async def cleanup_backups_slash(self, interaction: discord.Interaction, days: Optional[int] = None):
         await interaction.response.defer(thinking=True)
